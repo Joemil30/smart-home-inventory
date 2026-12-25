@@ -4,6 +4,8 @@ Keep food findable and prevent unnecessary purchases or waste even after missed 
 
 ## Proposed household pilot
 
+No real household trial has taken place. The [restart review](RESTART.md) describes the two proposed interactions and the defects to address before a trial.
+
 Start with one backed-up device, one shelf and one volunteer. Before training anyone, ask a reluctant participant to describe the last time they finished something. Observe where they put the packaging, whether the device is nearby and what would make them skip an update. A missed entry could reflect access, effort or lack of benefit. Record the actual reason.
 
 Run a small rehearsal first. For a 30-day trial, agree on tracked locations, record baseline discrepancies and take a physical count **before corrections** on days 7, 14, 21 and 30. Include missing and phantom stock. Record time spent relaying updates by others as well as time on the device. Keep notes private. No telemetry is required.

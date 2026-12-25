@@ -1,5 +1,13 @@
 # Tests
 
+## Isolated restart walkthrough
+
+`node test/restart-review.js` uses Playwright to exercise a synthetic kitchen, record observed values in `observations.json` and capture 49 screen states. Set `STOCKED_SCREENSHOTS` to a dedicated output directory (files with the same names will be replaced). Set `PLAYWRIGHT_MODULE` and `CHROME_PATH` as needed. Optional `AXE_PATH` points to a local `axe.min.js` (reviewed with axe-core 4.10.3). No remote host or browser profile is required. Workers are blocked for this walkthrough. Run the regular worker and upgrade tests separately.
+
+This diagnostic is deliberately separate from the pass/fail runner. It records product contradictions instead of asserting them as desired behavior. The shelf-photo intent test stubs only the recognition result, receipt review uses constructed rows, and some secondary views open via app functions. Read [the findings and proposed acceptance tests](../docs/RESTART.md) before interpreting its results. Dates, ordering and counts on screen can vary by run.
+
+## Existing suites
+
 The unreleased account foundation has separate suites:
 `accounts-ui-test.js` (actual browser UI, simulated Supabase transport) and
 `accounts-db-test.js` (actual embedded PostgreSQL, synthetic auth identities).

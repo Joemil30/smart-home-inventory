@@ -2,6 +2,8 @@
 
 ## Protect the phone and desktop first
 
+The owner clarified that neither installation has been used for real household tracking. Design research can proceed without exports. These steps apply when preserving real data or preparing storage changes.
+
 **v63 warning** · Older files can overwrite newer edits. Never import one device's export into the other as a way to sync. Keep both originals. No real device was inspected during the December 2026 recovery review.
 
 1. Use the original app icon or browser profile on each device. If an unexpected setup screen or empty kitchen appears, pause. Do not create a household, uninstall, force reinstall, clear site data, import a starter list or change sync.

@@ -4,7 +4,9 @@
 
 **Published v63** · [App](https://joemil30.github.io/smart-home-inventory/) · [successful Pages deployment](https://github.com/Joemil30/smart-home-inventory/actions/runs/37570175721) · `c696a15536060ac00db278291ea2c83010f14e4a`. The default branch `claude/cold-room-pwa-mpph5h`, `codex/accounts-foundation`, tag `stocked-v63` and `release/stocked-v63` matched. The workflow publishes the repository root on push to that default branch or manual dispatch. No deployment was made in this review.
 
-**First priority** is protecting the desktop and phone copies. Neither real inventory, installed cache, backup nor legacy sync state has been inspected. Follow [recovery](notes/05%20Backup%20and%20Restore.md). v63 restore can overwrite newer data. Never combine the devices by importing one into the other. GitHub saves code checkpoints and does not automatically capture browser records.
+**Restart update** · The owner clarified that Stocked has never been used for real household tracking. Begin with [the product investigation, evidence and proposed roadmap](docs/RESTART.md). Desktop and phone data recovery is no longer a prerequisite. Neither installed copy has been inspected or modified. Keep both intact and follow [recovery](notes/05%20Backup%20and%20Restore.md) before any data changes. v63 restore can overwrite newer data.
+
+**Next decision** · Interview the owner about the first household task and compare the two correction prototypes before changing the app. The 49-screen walkthrough found contradictory stock counts, a missing drawer, an inverted photo action, unsafe allergy/date assumptions, and ambiguous cooking deductions. No production change, design, pilot or rollout has been approved by this investigation.
 
 ### Completed verification
 
