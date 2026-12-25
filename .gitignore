@@ -10,6 +10,7 @@ node_modules/
 .DS_Store
 
 # Private local review materials. Keep household exports outside this public repo.
+/private-context/
 /local-review/
 stocked-[0-9]*.json
 stocked-[0-9]*.html

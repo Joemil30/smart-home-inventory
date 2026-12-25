@@ -1,6 +1,15 @@
 # Working on Stocked
 
-Read the [current handoff](HANDOFF.md) first, then [household direction](docs/HOUSEHOLD_DIRECTION.md) for purpose and interaction decisions. Treat dated claims in older notes, launch plans and previous permissions as history. Verify the current branch, release and task before editing.
+## Start every Stocked session here
+
+Read both original briefs in full at the start of work and after any context reset when available. Keep them in mind throughout the conversation, including brainstorming and design reviews.
+
+1. `private-context/01-stocked-project-history.md` preserves the original history, motivations, household feedback and earlier ideas. Verify historical claims against current evidence.
+2. `private-context/02-stocked-master-project-context.md` defines the owner's product goals, collaboration preferences, design standards and data protection requirements. Treat proposed features as ideas pending decisions. Follow later instructions from the owner when priorities change.
+
+These are private, verbatim reference copies. Keep them out of Git, deployments and shared artifacts. Other checkouts may lack them. Preserve the originals and record subsequent decisions separately.
+
+Then read the [current handoff](HANDOFF.md) and [household direction](docs/HOUSEHOLD_DIRECTION.md). Treat dated claims in older notes, launch plans and previous permissions as history. Verify the current branch, release and task before editing.
 
 ## Standing decisions
 
