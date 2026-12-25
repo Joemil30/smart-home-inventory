@@ -1,4 +1,45 @@
-# Context handoff — paste this into a new chat
+# Stocked handoff
+
+## Current checkpoint · 2026-12-25
+
+**Published v63** · [App](https://joemil30.github.io/smart-home-inventory/) · [successful Pages deployment](https://github.com/Joemil30/smart-home-inventory/actions/runs/37570175721) · `c696a15536060ac00db278291ea2c83010f14e4a`. The default branch `claude/cold-room-pwa-mpph5h`, `codex/accounts-foundation`, tag `stocked-v63` and `release/stocked-v63` matched. The workflow publishes the repository root on push to that default branch or manual dispatch. No deployment was made in this review.
+
+**First priority** is protecting the desktop and phone copies. Neither real inventory, installed cache, backup nor legacy sync state has been inspected. Follow [recovery](notes/05%20Backup%20and%20Restore.md). v63 restore can overwrite newer data. Never combine the devices by importing one into the other. GitHub saves code checkpoints and does not automatically capture browser records.
+
+### Completed verification
+
+- Matched public index, worker, guide, CSS, cloud config, cloud adapter, account page and script, kitchens page, manifest, privacy, old index and old worker to source after newline normalization. The opt-in release smoke passed in a disposable profile, including recipe to Shop, check and Undo, refresh, offline inventory/catalog/guide and disabled accounts.
+- All 25 entries in `test/run.sh` passed individually on Windows with Node 24 and Chrome. This includes syntax and 24 browser suites. External browser hosts were blocked for local runs. Tests use synthetic records and the existing public seed fixture. Upgrade tests compared eight stores from v61 (500 items) and v62. Both a fresh restore and a stale restore were examined separately.
+- Six additional local suites passed with PGlite 0.5.8 and simulated identities or transports where applicable. These cover accounts, kitchens, sync, account UI, MFA enforcement and deletion. October hosted results are [historical](docs/CLOUD_VERIFICATION.md). No hosted mutation or new backend policy verification occurred.
+- Compared four views of each tagged version using the same six synthetic foods and four shopping lines in isolated Chromium at 390 px. The navigation proposal already shipped. Retain the four tabs and global add action while observing real use. No evidence yet that another redesign would improve retention.
+
+### Implementation and evidence
+
+Verified means the specific behavior was exercised. It does not establish reliability for a whole feature, physical phone, provider or household.
+
+| Area | Verified behavior | Limits and status |
+|---|---|---|
+| Inventory and map | Local adds, quantity edits, pack decrement, levels, thresholds, fuzzy search, filters, photo upload, shelf/zone grouping and pin placement/removal. Kitchen check supports Still here, Gone, confirmation, stale edit checks and Undo. | Location photo workflows and routine item moves need physical validation. Check shows up to 80 matches at once. Gone removes an entire entry without logging consumption. No automatic visual reconciliation. |
+| Capture | Two ZXing barcode samples, rapid tally and duplicate suppression, receipt review, routing, retry and repeat taps. | Camera, torch, scan accuracy, Open Food Facts coverage, multi-product shelf/counter and receipt recognition require separate device/provider trials. Review retry is distinct from matching the same groceries across two capture methods. |
+| Dates | Estimates, parsed dates, calendar, date scanner dialog and opened flag. | Opening a test item shortened its confirmed date while leaving it marked confirmed. One expiry field conflates printed and adjusted dates. OCR assets load lazily. No verified cold offline OCR, continuous product association or full lifecycle history. |
+| Shopping | Stores and plain lists, aisle grouping and order, store maps, shop history, stock context, low and missed items, purchase rhythm, totals, sharing text, cached translations and shopping to inventory. | Live translation, OS sharing and collaborative use unverified. Predictions use purchases. They cannot establish consumption. A batch put-away flow across sources remains proposed. |
+| Cooking | Local recipes, missing ingredients to Shop, saving, cookbooks, plans, text parsing, structured HTML fixtures, scaling, units, steps and ratings. | Matching names and staples cannot guarantee sufficient amounts. Manual editor, dietary filtering and cooking deductions need end-to-end checks. Sites can block links. Photo import needs provider testing. No verified direct social-video ingestion or post-cook leftover workflow. |
+| Automation and insights | Voice parsing and handlers, URL actions, provider fallback logic, light/dark choice, used/wasted rankings, price-based totals and impact arithmetic. | Real Siri, speech recognition, provider cost/quality, push delivery and actual savings remain unverified. Estimates are not measured outcomes. |
+| Recovery and cloud | Device exports, standalone snapshot on isolated HTTP, offline shell, update persistence, scoped SQL checks and synthetic outbox/conflict handling. | Restore into an occupied kitchen is unsafe. Production accounts are off. Legacy configuration may still run. See recovery notes. |
+
+### Known issues and recommended order
+
+1. Preserve both originals. Next engineering change should preview conflicts including deletions and household layout, validate all records before writing, preserve a rollback copy, and commit or abort together. Test interrupted writes, unknown versions and repeated restores. Keep seed imports separate.
+2. Review public materials before wider sharing. The repository and Pages expose a historical shopping seed (147 catalog records, 25 shopping lines, zero inventory items), generator and project history. Audit what belongs in public distribution. Restrict the Pages artifact to intended files after testing. Removing a file from Pages alone cannot make public Git history private.
+3. Keep the pilot device-only. Old `supabase/schema.sql` grants overly broad access. The newer isolated account SQL has separate tables, restricted grants and membership checks. Current hosted policies and any older personal project remain unknown. Keep legacy SQL/functions away from staging. Require verified mail delivery, physical callback tests, independent database restore, retention/deletion review, abuse limits and dependency review before rollout. Recheck AI and image disclosures against actual provider behavior. See [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security).
+4. Run the [proposed household pilot](docs/HOUSEHOLD_DIRECTION.md#proposed-household-pilot) after recovery. Focus on missed updates and recovery time. Preserve printed dates independently before relying on freshness recommendations.
+5. Keep the static PWA for now. The large inline app shares mutable state and redraws whole views, but portable snapshots embed its source. Extract pure logic incrementally with tests. CSS, recipe assets and cloud code are already separate. The native packaging script omits current assets, guide and cloud config. It is scaffolding only.
+
+---
+
+## Historical handoffs
+
+The dated entries below preserve prior context only. Earlier deployment permissions and timelines do not authorize current work. Start new sessions with [AGENTS.md](AGENTS.md).
 
 ## Household pilot release — 2026-10-07
 

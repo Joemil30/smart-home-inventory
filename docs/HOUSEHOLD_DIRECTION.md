@@ -1,5 +1,26 @@
 # Stocked: the household direction
 
+Keep food findable and prevent unnecessary purchases or waste even after missed updates. The test of usefulness is whether maintaining a trustworthy kitchen costs the household less effort than checking shelves themselves. See the [handoff](../HANDOFF.md) for verified capabilities and blockers.
+
+## Proposed household pilot
+
+Start with one backed-up device, one shelf and one volunteer. Before training anyone, ask a reluctant participant to describe the last time they finished something. Observe where they put the packaging, whether the device is nearby and what would make them skip an update. A missed entry could reflect access, effort or lack of benefit. Record the actual reason.
+
+Run a small rehearsal first. For a 30-day trial, agree on tracked locations, record baseline discrepancies and take a physical count **before corrections** on days 7, 14, 21 and 30. Include missing and phantom stock. Record time spent relaying updates by others as well as time on the device. Keep notes private. No telemetry is required.
+
+| Proposed target | How to measure |
+|---|---|
+| More than 90% accurate on day 30 | Use the union of physical and active recorded product–location pairs. Score a match only when both presence and count agree, or the agreed bulk level agrees. Combine batches consistently. Report numerator and denominator, with an empty union marked unmeasured. |
+| Under 30 seconds per person daily | Sum routine entry, corrections, checks and communication per person per day. Report each person's average and busiest day. Separate initial setup, grocery intake and research timing. Distinguish nonparticipation from zero effort. |
+| Finish an item and find a location in under 5 seconds each | Time from deciding to update or look up to saved result or correct location. Record device access time separately. Log failures and help. Report median and range across at least five attempts per task. |
+| 20 groceries in under 3 minutes | Time first capture through saved quantities and locations, including retries. Report date coverage and errors separately. Never extrapolate from smaller trips. |
+
+Record missed actions, duplicate buys, waste, return after inactivity and who still participates each week. Report actual trials and exceptions. A single household cannot establish commercial demand or causal savings. If only the organizer updates records, report a single-operator pilot.
+
+**Proposals** include evidence-based confidence, photo-assisted Kitchen Sweep, continuous Date Sweep, distinct printed/opened/frozen dates, leftovers and quantity-aware recipe matching. Test the existing manual check first. Preserve explicit shopping entries and review uncertain detections.
+
+**Experiments** may compare a camera, scale or voice shortcut against the observed manual bottleneck. Measure accuracy gain and seconds saved including setup and corrections before choosing hardware. Defer subscriptions, native launch, social-video integrations and naming decisions until household value, permissions, privacy and costs are understood.
+
 The product should answer: **What is in my house, what needs attention, what can I cook, and what should I buy?**
 
 This records the user's supplied product/design north star. It is a direction, not a claim that every capability is implemented.

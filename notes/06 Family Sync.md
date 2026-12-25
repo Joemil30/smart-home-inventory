@@ -1,5 +1,9 @@
 # Family sync (Supabase)
 
+> Historical setup only. Do not follow these steps for v63. The old SQL has a
+> permissive policy. A household code does not enforce row isolation. See the
+> [current handoff](../HANDOFF.md) and [account gates](../docs/ACCOUNT_SETUP.md).
+
 The app's real answer to "sync across every phone in the family." Built
 2026-07-19, opt-in, entirely on top of the local-first core — nothing about
 it is required for the app to work solo.

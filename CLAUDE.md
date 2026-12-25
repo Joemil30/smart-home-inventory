@@ -1,8 +1,8 @@
-# Stocked — project memory
+# Stocked — historical project memory
 
-Read this first, every session. It's the standing context: what this app is,
-how it's built, and what's already been decided — so decisions don't get
-re-litigated and old bugs don't get re-introduced.
+Start with [AGENTS.md](AGENTS.md) and the current section of [HANDOFF.md](HANDOFF.md).
+The material below is historical. Use the current recovery instructions before
+touching storage, sync, deployment or legacy setup.
 
 **2026-10-07:** v63 household pilot includes kitchen checks, catalog/receipt
 improvements and a family guide. See `docs/RELEASE_V63.md` for deployment evidence.

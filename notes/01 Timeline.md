@@ -201,3 +201,8 @@ Also: the 29 July build now ships alongside at `/old/` for comparison — see
 have damaged the live app. Suites 19 → 22 (`shop` was already there;
 `urlaction`, `latest`, plus `syntax-check`), 629 assertions.
 `HANDOFF.md` records the project's intent, not just its architecture.
+
+## 2026-12-25 — Recovery review
+
+For releases v59 through v63 see [CHANGELOG](../CHANGELOG.md). The [handoff](../HANDOFF.md)
+records the current audit. See [[05 Backup and Restore]] before restoring into an existing kitchen.

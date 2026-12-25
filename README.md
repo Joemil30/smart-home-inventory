@@ -1,5 +1,13 @@
 # Stocked
 
+Start with the [current handoff](HANDOFF.md) and [recovery guide](notes/05%20Backup%20and%20Restore.md).
+The [published app](https://joemil30.github.io/smart-home-inventory/) uses device storage by default.
+Keep separate exports for each device. **In v63, restoring an older backup can overwrite newer edits.**
+Read [AGENTS.md](AGENTS.md) before development. The original setup notes below predate the current
+navigation and cloud restrictions. Do not use them to configure sync or change a live household's origin.
+
+## Historical overview
+
 Household food inventory. Six shelves, barcode in, wrapper out, cook from what's dying.
 
 Local-first: everything lives in the browser's IndexedDB on the device. No account, no server, works with the wifi off. That's not a shortcut — your downstairs freezer has bad signal, and an inventory app that won't load in the basement is a dead app.
