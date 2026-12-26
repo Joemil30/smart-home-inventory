@@ -20,6 +20,23 @@ Compare a one-tap cart action with Undo and a separate put-away review against t
 
 A single-device trial can test lookup and tap effort. It cannot establish that the next shopper gets the right list. Verify the handoff separately with isolated devices and test data before relying on it in a household.
 
+## Round 3
+
+The current baseline is an editable shared list on every shopper's phone. Preserve that convenience. Compare real effort and recovery after a missed checkoff before asking people to choose an intake method. A static copy cannot carry later changes.
+
+**Proposed test.** Rehearse two shoppers using separate, isolated sessions. Start with one request, one item already at home and one unavailable item. The first shopper misses a checkoff. Use a synthetic itemized purchase to offer one correction. Repeat the import, make an additional request after purchase and check that the second shopper still sees the new need and the unavailable item. Test a partial purchase, a substitution, offline changes and a trip with no receipt. Count wrong removals, duplicated inventory, shopper effort and duplicate trips. No live connections required for a prototype.
+
+**Retail possibilities.** A store-spanning shopping experience, changing aisle routes, checkout links and social recipe imports are ambitions. No partnerships or capabilities are assumed. The v63 map groups categories in saved aisle order. A physical route needs a floor plan and product placements for each location. Availability is a separate, time-sensitive input. Start with one willing store and compare route usefulness and update effort against today's ordered list. A clear purchase handoff is a smaller first ask than checkout integration. Keep suggestions independent of commissions.
+
+| Public precedent | What it establishes and what to verify |
+|---|---|
+| [BJ’s ExpressPay](https://help.bjs.com/hc/en-us/articles/26779744440980-What-is-ExpressPay) | Members can access receipts after checkout. Third-party receipt access is unverified. |
+| [Cooklist](https://cooklist.com/cooklist-app) | Advertises loyalty-linked purchase imports. Check coverage and reliability before treating it as a benchmark. |
+| [Instacart shopping lists](https://docs.instacart.com/developer_platform_api/guide/concepts/shopping_list/) and [affiliate program](https://docs.instacart.com/developer_platform_api/guide/concepts/launch_activities/conversions_and_payments/) | Outbound shopping links and conditional referral revenue. Neither establishes access to the final itemized basket. |
+| [Square orders](https://developer.squareup.com/reference/square/orders-api) | A potential way to work with an authorized local merchant. Verify itemization, shopper opt-in and a limited handoff for only the correct transaction. |
+| [Mappedin](https://www.mappedin.com/resources/blog/integrating-external-product-data-with-map-locations/) and [Instacart location fields](https://docs.instacart.com/catalog/catalog_inventory_file/specifications/in-store-locations) | Mapping and placement data can be linked. Verify who updates the data and which uses each store permits. |
+| [ReciMe TikTok import](https://recime.app/help/en/articles/11625015-von-tiktok-importieren) | A precedent for sharing a recipe. Keep source attribution, flag missing amounts and check permitted access before implementation. |
+
 ## Proposed household pilot
 
 No real household trial has taken place. The [restart review](RESTART.md) describes the two proposed interactions and the defects to address before a trial.
