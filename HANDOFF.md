@@ -2,7 +2,10 @@
 
 ## Current checkpoint · 2026-12-26
 
-**Four-person pilot work, local only** · Foreground refresh, signed-in shopper attribution, remembered shared kitchen, queue status and owner-only list recovery are in the development branch. See [pilot steps](docs/ACCOUNT_SETUP.md#four-person-pilot) and [shared sync](docs/ADR-002-PRIVATE-KITCHEN-SYNC.md). Apply the additive household-lists migration only after checking the intended hosted project and its backup. No cloud setup or deployment in this change. Keep the service worker at v64 until the first v64 release. The published app is v63.
+**Hosted pilot preparation** · Resumed the existing Stocked staging project on its current plan. Downloaded and verified the pre-resume archive outside Git. Ran a partial local restore of the five protected application tables and 17 routines with synthetic identities. The hosted preflight confirmed an empty application schema, no legacy sync table and the expected authorization helpers. Applied `supabase/household-lists.sql` to staging. Confirmed six RLS tables and tested four synthetic database members within a rolled-back transaction. See [verification evidence](docs/CLOUD_VERIFICATION.md). Account delivery setup and hosted end-to-end device tests remain open. Keep the public config disabled until the pilot signup, isolation and recovery paths are verified.
+
+
+**Four-person pilot client, local only** · Foreground refresh, signed-in shopper attribution, remembered shared kitchen, queue status and owner-only list recovery are in the development branch. See [pilot steps](docs/ACCOUNT_SETUP.md#four-person-pilot) and [shared sync](docs/ADR-002-PRIVATE-KITCHEN-SYNC.md). The migration is installed on staging. No public deployment yet. Keep the service worker at v64 until the first v64 release. The published app is v63.
 
 **Evidence** · The local kitchen integration test exercises four independent mobile-sized Chromium contexts with PostgreSQL and synthetic Auth, including concurrent adds, cart refresh during typing, offline reconnect, fresh-device recovery and restoring a selected removed line. The security suite checks owner access, MFA, 30-version retention and cleanup. Hosted activation, independent backup and restore, delivery of real account emails and four actual iPhones remain open. Household list text belongs outside the repository.
 

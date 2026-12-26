@@ -1,4 +1,34 @@
-# Cloud kitchen verification — updated 2026-10-05
+# Cloud kitchen verification
+
+## 2026-12-26 · Staging resumed
+
+- Supabase reported the original project restored and healthy. The downloaded
+  pre-resume PostgreSQL archive passed gzip decompression and included the dump
+  terminator. No accounts, households, operations, groceries or stored objects
+  appeared in it. Keep this archive private and outside the repository.
+- Restored the five application tables, constraints, RLS flags and 17 functions
+  in isolated PGlite with synthetic Auth support. Exercised the list migration,
+  writes and history. This was a schema rehearsal. A full provider recovery of a
+  populated household and scheduled, independent backups remain unverified.
+- Before migration, the hosted preflight showed five RLS tables, verified
+  identity support, no legacy sync table, no history table and zero user data.
+  Applied `household-lists.sql` in the dashboard. Verified six RLS tables, an
+  active history trigger and denied direct history reads for authenticated users.
+  Public client checks returned 401 for records, history and both new functions.
+- One hosted SQL transaction simulated four distinct principals with no login
+  credentials. Three single-use invitations were accepted. Each added a line and
+  saw four records at revision four. A regular member could not read history.
+  The owner could retrieve the four lines. Rollback left zero users, records
+  and snapshots. No invitation emails went out.
+- The hosted auth settings exposed email only and required verification. The
+  dashboard retained both exact production and both loopback callbacks.
+  The built-in sender was still active. Test a dedicated sender, verification,
+  reset and installed iPhone flows before relying on the family list.
+- Local checks passed for 26 regression suites, 51 sync checks on phone-sized
+  Chromium, 22 security checks, 38 account checks, 32 kitchen checks and the
+  account UI suite. No public deployment in this step.
+
+## 2026-10-05 · Previous staging evidence
 
 **Not a production app deployment report.** Live Stocked remains v62. The
 user-owned staging project `qeqgxuubasxvpdvmvvda` is configured with all four
