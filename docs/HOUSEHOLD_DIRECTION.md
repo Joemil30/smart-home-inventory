@@ -10,6 +10,16 @@ The reported problems are forgotten food, missed dates, duplicate purchases and 
 
 Compare the cost of an immediate signal with a short check before shopping, including the fallback when nobody is home. Count avoided duplicate purchases alongside false reassurance that causes missed purchases. Record how often a check was requested, completed or ignored. No automation method or interface has been chosen.
 
+## Round 2
+
+The current list can contain repeated requests, a long trail of completed items and purchases that someone forgot to check off. Different people shop on successive trips. Less visited storage areas are easy to overlook. A person may value finding ingredients while having little incentive to record consumption.
+
+**Proposed experiment.** Use arbitrary location names and include two similar locations in a lookup test. Can a cook find an ingredient without first doing setup or maintenance? Check for voluntary repeat use separately from contribution. Assume no report at the moment food runs out.
+
+Compare a one-tap cart action with Undo and a separate put-away review against the current per-item prompt. Keep completed history out of the active list. Rehearse a missed tap with the next shopper, with and without a receipt. When purchase evidence matches an open request, offer to resolve it and preserve the option to buy more. Check quantities, order of events and duplicate imports. When evidence is absent, avoid inventing a purchase. Count repeat purchases and missed needs, plus the effort of resolving them.
+
+A single-device trial can test lookup and tap effort. It cannot establish that the next shopper gets the right list. Verify the handoff separately with isolated devices and test data before relying on it in a household.
+
 ## Proposed household pilot
 
 No real household trial has taken place. The [restart review](RESTART.md) describes the two proposed interactions and the defects to address before a trial.

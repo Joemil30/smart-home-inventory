@@ -6,7 +6,9 @@
 
 **Restart update** · The owner clarified that Stocked has never been used for real household tracking. Begin with [the product investigation, evidence and proposed roadmap](docs/RESTART.md). Desktop and phone data recovery is no longer a prerequisite. Neither installed copy has been inspected or modified. Keep both intact and follow [recovery](notes/05%20Backup%20and%20Restore.md) before any data changes. v63 restore can overwrite newer data.
 
-**Next decision** · [Round 1](docs/HOUSEHOLD_DIRECTION.md#discovery-findings--round-1) identified forgotten food and duplicate buying as immediate problems. Explore an unlogged last package in a real household story before choosing an update routine. The 49-screen walkthrough found contradictory stock counts, a missing drawer, an inverted photo action, unsafe allergy/date assumptions, and ambiguous cooking deductions. No production change, design, pilot or rollout has been approved by this investigation.
+**Next decision** · [Round 2](docs/HOUSEHOLD_DIRECTION.md#round-2) identified a missed shopping checkoff as a separate problem from unlogged consumption. Learn how the list reaches each shopper and what purchase evidence survives. Test ingredient lookup with no participation required. The 49-screen walkthrough found contradictory stock counts, a missing drawer, an inverted photo action, unsafe allergy/date assumptions, and ambiguous cooking deductions. No production change, design, pilot or rollout has been approved by this investigation.
+
+**Shopping follow-up** · In disposable 390 px Chromium with external requests blocked, adding Whole milk ×1 then whole milk ×2 to the same store via `addToList` kept one active line at ×1. Importing a matching synthetic receipt line via `addReceiptItems` put one milk in inventory while leaving the request active. Tapping the visible checkbox opened the Bought it dialog. No OCR, live sync or family devices were tested.
 
 ### Completed verification
 
