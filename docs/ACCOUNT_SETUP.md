@@ -1,6 +1,6 @@
 # Account foundation: setup and release gates
 
-**Development preview only. The live v62 application has not been switched to this system.**
+**Development preview only. The published v63 application has accounts disabled.**
 
 Implemented: email/password signup and sign-in, verification resend, password
 reset/update, SDK-managed sessions, household creation, invitation preview/join,
@@ -27,7 +27,8 @@ and real verification/reset delivery remain incomplete.
    in the owner's password manager, never source control or chat. The Data API
    is needed for authenticated RPCs; it does not grant unauthenticated data access.
    Apply `supabase/accounts-foundation.sql`, `supabase/kitchen-sync.sql`,
-   `supabase/account-security.sql`, then `supabase/account-deletion.sql` in
+   `supabase/account-security.sql`, `supabase/account-deletion.sql`, then
+   `supabase/household-lists.sql` in
    staging. They are rerunnable and add isolated tables, named policies and RPCs.
    Explicit grants support projects with automatic exposure disabled. Inspect
    the result; never run old `schema.sql` or its public-access policy here.
@@ -59,6 +60,21 @@ Encourage a second authenticator as a backup. Supabase does not provide recovery
 codes here. If both are lost, the project owner must independently verify identity
 before removing a factor in the Auth dashboard. A household owner has no authority
 to bypass another member's MFA. Password reset must not disable MFA.
+
+## Four-person pilot
+
+1. Verify the staging project and take a private backup before applying changes.
+   Review the schema, roles and authorized users. Rehearse recovery separately.
+2. Once hosted signup and recovery work, the owner signs in, creates the household,
+   opens **Open shared kitchen** and completes setup. Start with synthetic items.
+3. The owner creates one invite at a time. Each person accepts with a separate
+   verified account before the next invite is issued. Never share a password.
+4. Each phone opens the shared kitchen. Confirm the correct home name and
+   **Saved to cloud**. Test an add, cart change, reconnect, cold reopen and
+   owner recovery on the actual devices. A new session requires connectivity.
+5. Once verified, import the real note once on the owner's phone via **Shop →
+   Paste list**. Review store, pending lines and checked items, then compare
+   all four screens. Later Notes changes are separate. Keep an independent copy.
 
 ## Tests
 
@@ -172,7 +188,7 @@ server and local databases. Don't redeploy permissive legacy sync as a workaroun
 
 ## Rollback
 
-Keep `enabled: false` and leave v62 deployed if staging fails. Do not delete or
+Keep `enabled: false` and leave v63 deployed if staging fails. Do not delete or
 reset local databases. Do not attempt to "fix" RLS by opening a policy to everyone.
 The foundation tables are isolated from legacy data; deleting them is not a normal
 rollback step. If preview accounts were created, review their cleanup separately.

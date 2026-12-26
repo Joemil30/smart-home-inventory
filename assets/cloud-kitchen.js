@@ -26,7 +26,7 @@
   function selected() {
     if(location.protocol==='file:'||document.getElementById('shelflife-restore'))return 'local';
     const q=new URLSearchParams(location.search).get('kitchen');
-    let remembered='local';try{remembered=sessionStorage.getItem('stocked-kitchen')||'local';}catch(_){}
+    let remembered='local';try{remembered=sessionStorage.getItem('stocked-kitchen')||(localStorage.getItem('stocked-open-household')==='yes'?'household':'local');}catch(_){}
     return ['personal','household','local'].includes(q)?q:remembered;
   }
   async function authenticate() {
@@ -41,6 +41,7 @@
       user=data.user;
       client.auth.onAuthStateChange((event,session)=>{
         if(event==='SIGNED_OUT'||(session?.user&&session.user.id!==user.id)){
+          try{localStorage.removeItem('stocked-open-household');}catch(_){}
           blocked=true;window.dispatchEvent(new CustomEvent('stocked-cloud-locked'));
         }
       });
@@ -78,12 +79,14 @@
     const all=async s=>{const t=db.transaction(s);const end=completed(t);const result=await request(t.objectStore(s).getAll());await end;return result;};
     const get=async(s,id)=>{const t=db.transaction(s);const end=completed(t);const result=await request(t.objectStore(s).get(id));await end;return result;};
     const localPut=async(s,v)=>{const t=db.transaction(s,'readwrite');const end=completed(t);t.objectStore(s).put(copy(v));await end;return v.id;};
-    let message='Connecting…',changed=false,running=false;
+    let message='Connecting…',changed=false,running=false,revision=0,edits=0;
+    const shared=mode==='household';
     const notify=()=>window.dispatchEvent(new CustomEvent('stocked-cloud-status'));
     const ensure=()=>{if(blocked)throw new Error('Account access changed. Your pending changes are preserved for this account.');};
     async function put(s,value,deleted=false) {
       ensure();
       if(!syncable(s,value.id))return localPut(s,value);
+      edits++;
       return lock(async()=>{
         ensure();
         const id=key(s,value.id),pending=await get('outbox',id),remote=await get('remote',id);
@@ -100,6 +103,7 @@
         t.objectStore('outbox').put(queued);t.objectStore('conflicts').delete(id);
         await end;Object.assign(value,optimistic);
         message='Saved on this device · waiting to sync';notify();
+        if(shared)window.dispatchEvent(new CustomEvent('stocked-cloud-queued'));
         return value.id;
       });
     }
@@ -110,10 +114,15 @@
     async function flushUnlocked() {
       ensure();
       const conflicts=new Set((await all('conflicts')).map(c=>c.id));
-      for(const q of await all('outbox')) {
+      // Publish a new store before its lines. Hold lines for a disputed
+      // layout until the owner has resolved the conflicting store IDs.
+      const layout=key('meta','household');
+      const queue=(await all('outbox')).sort((a,b)=>Number(b.id===layout)-Number(a.id===layout));
+      for(const q of queue) {
+        if(shared&&q.store==='shopping'&&q.body.store&&conflicts.has(layout))continue;
         if(conflicts.has(q.id))continue;
         const result=await rpc('stocked_kitchen_write',{kind:mode,target,bucket:q.store,key:q.key,payload:q.body,base_version:q.base,remove_record:q.deleted,op:q.op});
-        if(result?.conflict) {await localPut('conflicts',{id:q.id,local:q,remote:result.record});continue;}
+        if(result?.conflict) {conflicts.add(q.id);await localPut('conflicts',{id:q.id,local:q,remote:result.record});continue;}
         const r=result?.record;
         if(!r||r.version!==q.base+1||r.store!==q.store||r.record_id!==q.key)throw new Error('Unexpected sync response. Your pending change was kept.');
         const t=db.transaction([q.store,'outbox','remote'],'readwrite'),end=completed(t);
@@ -121,6 +130,7 @@
         // Preserve a stable pending marker in the cache; S still holds this copy.
         if(!r.deleted)t.objectStore(q.store).put({...r.body,_cloudRevision:r.version,_cloudPending:q.op});
         await end;
+        revision++;
       }
     }
     async function snapshot() {
@@ -128,29 +138,55 @@
       if(result?.protocol!==1||!Array.isArray(result.records))throw new Error('Unsupported sync response. No local records were replaced.');
       return result.records;
     }
+    async function cache(records) {
+      const pending=new Set((await all('outbox')).map(q=>q.id));
+      const known=new Map((await all('remote')).map(r=>[r.id,r]));
+      for(const r of records){
+        if(!syncable(r.store,r.record_id)||r.body?.id!==r.record_id||!Number.isSafeInteger(r.version)||r.version<1)
+          throw new Error('Invalid cloud record.');
+      }
+      const t=db.transaction([...STORES,'remote'],'readwrite'),end=completed(t);
+      for(const r of records){
+        const id=key(r.store,r.record_id),previous=known.get(id);
+        if(previous?.version===r.version)continue;
+        t.objectStore('remote').put({...r,id});
+        if(!pending.has(id))r.deleted?t.objectStore(r.store).delete(r.record_id):t.objectStore(r.store).put({...r.body,_cloudRevision:r.version});
+      }
+      await end;
+      revision=records.reduce((n,r)=>n+r.version,0);
+    }
     async function refresh() {
       return lock(async()=>{
-        await flushUnlocked();const records=await snapshot();
-        const pending=new Set((await all('outbox')).map(q=>q.id));
-        const known=new Map((await all('remote')).map(r=>[r.id,r]));
-        const t=db.transaction([...STORES,'remote'],'readwrite'),end=completed(t);
-        for(const r of records){
-          if(!syncable(r.store,r.record_id)||r.body?.id!==r.record_id){t.abort();throw new Error('Invalid cloud record.');}
-          const id=key(r.store,r.record_id),previous=known.get(id);
-          t.objectStore('remote').put({...r,id,_ack:previous?.version===r.version?previous._ack:undefined});
-          if(!pending.has(id))r.deleted?t.objectStore(r.store).delete(r.record_id):t.objectStore(r.store).put({...r.body,_cloudRevision:r.version});
-        }
-        await end;changed=false;message=(await all('conflicts')).length?'Changes need your review':'Up to date';notify();
+        await flushUnlocked();await cache(await snapshot());
+        changed=false;message=(await all('conflicts')).length?'Changes need your review':shared?'Saved to cloud':'Up to date';notify();
       });
     }
     async function sync() {
       if(running||blocked)return;running=true;
       try{await lock(async()=>{
+        const before=edits;
         await flushUnlocked();
-        const records=await snapshot(),known=new Map((await all('remote')).map(r=>[r.id,r.version]));
-        changed=records.some(r=>known.get(key(r.store,r.record_id))!==r.version);
-        message=(await all('conflicts')).length?'Changes need your review':changed?'New changes available · reload kitchen':'Up to date';
-      });}catch(e){message=navigator.onLine?describe(e):'Offline · edits stay queued on this device';}
+        if(shared){
+          const latest=await rpc('stocked_home_revision',{target});
+          if(!Number.isSafeInteger(latest))throw new Error('Could not check household updates.');
+          if(latest!==revision)changed=true;
+          // Keep the open form intact. Retry even if the cache was already
+          // updated when a shopper started typing mid-read.
+          if(changed&&before===edits&&window.canRefreshHousehold?.()){
+            if(latest!==revision)await cache(await snapshot());
+            const [items,catalog,saved,shopping,plan,household]=await Promise.all([...SYNCED.map(all),get('meta','household')]);
+            ensure();
+            if(before===edits&&window.canRefreshHousehold())
+              changed=!window.refreshHousehold({items,catalog,saved,shopping,plan,household});
+          }
+        }else{
+          const records=await snapshot(),known=new Map((await all('remote')).map(r=>[r.id,r.version]));
+          changed=records.some(r=>known.get(key(r.store,r.record_id))!==r.version);
+        }
+        message=(await all('conflicts')).length?'Changes need your review':changed?
+          (shared?'Updates waiting · finish editing':'New changes available · reload kitchen'):
+          shared?'Saved to cloud':'Up to date';
+      });}catch(e){message=navigator.onLine?'Sync paused · '+describe(e):'Offline · edits stay queued on this device';}
       finally{running=false;notify();}
     }
     async function resolve(id,useLocal) {
@@ -177,8 +213,14 @@
   }
   async function init() {
     const mode=selected();
-    if(mode==='local'){try{sessionStorage.removeItem('stocked-kitchen');}catch(_){}return null;}
-    active=await connect(mode);sessionStorage.setItem('stocked-kitchen',mode);return active;
+    if(mode==='local'){try{sessionStorage.removeItem('stocked-kitchen');localStorage.removeItem('stocked-open-household');}catch(_){}return null;}
+    active=await connect(mode);
+    try{
+      sessionStorage.setItem('stocked-kitchen',mode);
+      if(mode==='household')localStorage.setItem('stocked-open-household','yes');
+      else localStorage.removeItem('stocked-open-household');
+    }catch(_){}
+    return active;
   }
   function guard(error) {
     document.querySelectorAll('dialog[open]').forEach(d=>d.close());
@@ -193,14 +235,28 @@
     let bar=document.getElementById('cloud-kitchen-bar');
     if(!bar){bar=document.createElement('div');bar.id='cloud-kitchen-bar';bar.style.cssText='padding:9px 20px;background:#e8eee5;color:#355e46;font:12px/1.5 system-ui;display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap';document.getElementById('app').before(bar);}
     const draw=()=>{
+      const note=document.getElementById('shop-cloud-state');
+      if(note&&active)note.textContent=active.status().message;
       bar.replaceChildren();const label=document.createElement('span');
       label.textContent=active?`${active.mode==='personal'?'My private kitchen':'Shared · '+active.home.name} · ${active.status().message}`:'On this device · not account-synced';bar.appendChild(label);
       const link=document.createElement('a');link.href='kitchens.html';link.textContent='Kitchens & sharing';link.style.color='inherit';bar.appendChild(link);
-      if(active?.status().changed){const reload=document.createElement('button');reload.textContent='Load new changes';reload.onclick=()=>location.reload();bar.appendChild(reload);}
+      if(active?.status().changed&&active.mode!=='household'){const reload=document.createElement('button');reload.textContent='Load new changes';reload.onclick=()=>location.reload();bar.appendChild(reload);}
     };
     draw();window.addEventListener('stocked-cloud-status',draw);
-    if(active){setInterval(()=>active.sync(),30000);window.addEventListener('online',()=>active.sync());}
+    if(active?.mode==='household'){
+      let timer;
+      const soon=()=>{clearTimeout(timer);timer=setTimeout(()=>active.sync(),200);};
+      const wake=()=>{if(!document.hidden)soon();};
+      window.addEventListener('stocked-cloud-queued',soon);
+      window.addEventListener('online',soon);
+      window.addEventListener('offline',()=>active.sync());
+      window.addEventListener('pageshow',wake);
+      window.addEventListener('focus',wake);
+      document.addEventListener('visibilitychange',wake);
+      document.addEventListener('close',()=>{if(active.status().changed)soon();},true);
+      setInterval(()=>{if(!document.hidden)active.sync();},8000);
+    }else if(active){setInterval(()=>active.sync(),30000);window.addEventListener('online',()=>active.sync());}
   }
   window.addEventListener('stocked-cloud-locked',()=>guard(new Error('Your sign-in or household access changed. Sign in again to continue.')));
-  window.CloudKitchen={init,connect,authenticate,selected,validConfig,guard,attach,clean,stores:STORES,get active(){return active;}};
+  window.CloudKitchen={listBackups:async selected=>{await authenticate();if(home?.role!=='owner')throw new Error('Owner access required.');return rpc('stocked_list_backups',{target:home.id,selected:selected??null});},init,connect,authenticate,selected,validConfig,guard,attach,clean,stores:STORES,get active(){return active;}};
 })();

@@ -7,7 +7,7 @@ const ROOT=path.resolve(__dirname,'..'),OUT=path.resolve(ROOT,'../../outputs/kit
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const db=new PGlite();let chain=Promise.resolve(),loseNextWrite=false,checks=0;
 const eq=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;console.log('PASS '+label);};
-const rpcNames=new Set(['stocked_cloud_status','stocked_account_home','stocked_create_home','stocked_create_invite','stocked_join_home','stocked_remove_member','stocked_kitchen_read','stocked_kitchen_write']);
+const rpcNames=new Set(['stocked_cloud_status','stocked_account_home','stocked_create_home','stocked_create_invite','stocked_join_home','stocked_remove_member','stocked_kitchen_read','stocked_kitchen_write','stocked_home_revision','stocked_list_backups']);
 const sdk=`window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:window.__testUser,email:'person@example.test',user_metadata:{display_name:'Alex'}}}}),onAuthStateChange:cb=>{window.__authEvent=cb;return {data:{subscription:{unsubscribe(){}}}}}},rpc:async(name,args)=>{try{const r=await fetch('/test-rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,args,user:window.__testUser})});return await r.json();}catch(e){return {error:{message:e.message}};}}})};`;
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
 const server=http.createServer(async(req,res)=>{
@@ -20,7 +20,7 @@ const server=http.createServer(async(req,res)=>{
         await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[body.user]);await db.exec('set role authenticated');
         const entries=Object.entries(body.args||{});
         if(entries.some(([k])=>!/^[a-z_]+$/.test(k)))throw new Error('Invalid arg');
-        const out=await db.query(`select public.${body.name}(${entries.map(([k],i)=>`"${k}"=>$${i+1}`).join(',')}) as result`,entries.map(([,v])=>typeof v==='object'?JSON.stringify(v):v));
+        const out=await db.query(`select public.${body.name}(${entries.map(([k],i)=>`"${k}"=>$${i+1}`).join(',')}) as result`,entries.map(([,v])=>v!==null&&typeof v==='object'?JSON.stringify(v):v));
         if(loseNextWrite&&body.name==='stocked_kitchen_write'){loseNextWrite=false;res.end(JSON.stringify({error:{message:'Simulated lost response after commit'}}));return;}
         res.end(JSON.stringify({data:out.rows[0].result}));
       }catch(e){res.end(JSON.stringify({error:{message:e.message,code:e.code}}));}
@@ -38,8 +38,8 @@ const server=http.createServer(async(req,res)=>{
     await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
       grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;`);
-    for(let n=1;n<=3;n++)await db.query('insert into auth.users values($1,now())',[id(n)]);
-    for(const name of ['accounts-foundation','kitchen-sync'])await db.exec(fs.readFileSync(path.join(ROOT,'supabase',name+'.sql'),'utf8'));
+    for(let n=1;n<=5;n++)await db.query('insert into auth.users values($1,now())',[id(n)]);
+    for(const name of ['accounts-foundation','kitchen-sync','household-lists','household-lists'])await db.exec(fs.readFileSync(path.join(ROOT,'supabase',name+'.sql'),'utf8'));
     await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
     browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
     const errors=[];
@@ -119,6 +119,67 @@ const server=http.createServer(async(req,res)=>{
     eq(await fresh.page.evaluate(async()=>(await indexedDB.databases()).some(d=>d.name==='coldroom')),false,'empty preview does not create a broken device database');
     await fresh.page.goto(base+'/?kitchen=local');await fresh.page.waitForFunction(()=>typeof DB!=='undefined');
     eq(await fresh.page.evaluate(async()=>{await DB.all('items');return (await indexedDB.databases()).some(d=>d.name==='coldroom');}),true,'local kitchen still initializes after empty preview');await fresh.context.close();
+    // Four independent people, each in a separate mobile-sized browser.
+    const family=[await make(1),member,await make(4),await make(5)];
+    const [owner,second,third,fourth]=family.map(f=>f.page);
+    for(const [page,name] of [[third,'Lee'],[fourth,'Drew']]){
+      await page.goto(base+'/');
+      const invitation=await call(a.page,'stocked_create_invite');
+      const joined=await call(page,'stocked_join_home',{invite_token:invitation.token,member_name:name});
+      eq(joined.id,home.id,name+' accepts a separate single-use invitation');
+    }
+    const openShop=async page=>{
+      await page.goto(base+'/?kitchen=household');
+      await page.waitForSelector('#cloud-kitchen-bar');
+      await page.evaluate(()=>{S.view='shop';render();});
+    };
+    await Promise.all(family.map(f=>openShop(f.page)));
+    eq(await owner.evaluate(()=>CloudKitchen.active.home.members.length),4,'four distinct household members');
+    await owner.click('[data-a=paste-list]');await owner.fill('#paste-store','Costco');
+    await owner.fill('#paste-lines','Costco\n☐ Eggs\n☐ Apples\n☑ Bread\n☐ Eggs');
+    await owner.click('[data-a=review-paste]');await owner.click('[data-a=save-paste]');
+    const waitAll=fn=>Promise.all(family.map(f=>f.page.waitForFunction(fn,null,{timeout:20000})));
+    await waitAll(()=>S.shopping.length===2&&storeList().some(s=>s.name==='Costco'));
+    const shopId=await owner.evaluate(()=>storeList().find(s=>s.name==='Costco').id);
+    for(const f of family){
+      await f.page.locator('[data-s="'+shopId+'"]').click();
+      eq(await f.page.evaluate(()=>S.shopping.every(s=>s.store===S.store)&&document.querySelectorAll('#shoplist .srow').length===2),true,'same Costco store and two visible groceries without reload');
+    }
+    await fourth.fill('#sadd','Unfinished draft');
+    await second.locator('[aria-label="Add to cart · Eggs"]').click();
+    await waitAll(()=>S.shopping.find(s=>s.name==='Eggs')?.inCart);
+    eq(await fourth.inputValue('#sadd'),'Unfinished draft','cart propagates while preserving draft text');
+    await fourth.fill('#sadd','');await fourth.locator('#sadd').blur();
+    const add=async(page,name)=>{await page.fill('#sadd',name);await page.press('#sadd','Enter');await page.waitForFunction(name=>S.shopping.some(s=>s.name===name),name);};
+    await Promise.all([add(owner,'Pears'),add(third,'Cheese')]);
+    await waitAll(()=>S.shopping.length===4);
+    eq(await second.evaluate(()=>S.shopping.find(s=>s.name==='Cheese').by),'Lee','concurrent additions survive with the actual shopper name');
+    await family[3].context.setOffline(true);await add(fourth,'Tomatoes');
+    await fourth.waitForFunction(async()=> (await CloudKitchen.active.all('outbox')).length===1);
+    eq(await owner.evaluate(()=>S.shopping.length),4,'offline edit stays on that phone until acknowledged');
+    await family[3].context.setOffline(false);
+    await waitAll(()=>S.shopping.length===5);
+    eq(await fourth.evaluate(()=>CloudKitchen.active.all('outbox').then(q=>q.length)),0,'reconnect automatically drains queue');
+    const cold=await family[3].context.newPage();await cold.goto(base+'/');await cold.waitForSelector('#cloud-kitchen-bar');
+    eq(await cold.evaluate(()=>[CloudKitchen.active?.mode,S.shopping.length]),['household',5],'new tab remembers shared kitchen and rechecks access');await cold.close();
+    const replacement=await make(2);await openShop(replacement.page);
+    eq(await replacement.page.evaluate(()=>S.shopping.map(s=>s.name).sort()),['Apples','Cheese','Eggs','Pears','Tomatoes'],'empty device restores the exact shared list from PostgreSQL');
+    await replacement.context.close();
+    const versions=await call(owner,'stocked_list_backups',{target:home.id});
+    eq(versions[0].count,5,'owner can see automatic shopping recovery points');
+    eq(await call(second,'stocked_list_backups',{target:home.id}),undefined,'member cannot read owner history');
+    eq(await call(owner,'stocked_list_backups',{target:home.id,selected:versions[0].id}).then(rows=>rows.find(r=>r.name==='Eggs').cart),true,'cart status retained for recovery');
+    await owner.evaluate(async()=>{const row=S.shopping.find(s=>s.name==='Apples');await saveShopping({...row,deleted:true});render();});
+    await owner.waitForFunction(async()=>!(await CloudKitchen.active.all('outbox')).length);
+    await owner.click('[data-a=earlier-lists]');
+    await owner.waitForSelector('#list-version:enabled',{timeout:5000});
+    await owner.selectOption('#list-version',versions[0].id);
+    await owner.getByLabel('Apples',{exact:true}).check();
+    eq(await owner.locator('#version-items input').count(),1,'owner review excludes items already active and in cart');
+    await owner.click('#version-add');
+    await waitAll(()=>S.shopping.length===6&&S.shopping.filter(s=>!s.deleted&&s.name==='Apples').length===1);
+    eq(await fourth.evaluate(()=>S.shopping.filter(s=>!s.deleted).length),5,'one removed item restored to all four without replacing newer edits');
+    await Promise.all([family[0],family[2],family[3]].map(f=>f.context.close()));
     fs.mkdirSync(OUT,{recursive:true});
     for(const width of [320,390,768,1280]){await a.page.setViewportSize({width,height:900});eq(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'kitchens layout fits '+width);if(width===390||width===1280)await a.page.screenshot({path:path.join(OUT,`kitchens-${width}.png`),fullPage:true});}
     await call(a.page,'stocked_remove_member',{member_id:id(2)});await member.page.evaluate(()=>CloudKitchen.active.sync());await member.page.locator('#cloud-blocked').waitFor();

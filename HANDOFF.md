@@ -1,6 +1,11 @@
 # Stocked handoff
 
-## Current checkpoint · 2026-12-25
+## Current checkpoint · 2026-12-26
+
+**Four-person pilot work, local only** · Foreground refresh, signed-in shopper attribution, remembered shared kitchen, queue status and owner-only list recovery are in the development branch. See [pilot steps](docs/ACCOUNT_SETUP.md#four-person-pilot) and [shared sync](docs/ADR-002-PRIVATE-KITCHEN-SYNC.md). Apply the additive household-lists migration only after checking the intended hosted project and its backup. No cloud setup or deployment in this change. Keep the service worker at v64 until the first v64 release. The published app is v63.
+
+**Evidence** · The local kitchen integration test exercises four independent mobile-sized Chromium contexts with PostgreSQL and synthetic Auth, including concurrent adds, cart refresh during typing, offline reconnect, fresh-device recovery and restoring a selected removed line. The security suite checks owner access, MFA, 30-version retention and cleanup. Hosted activation, independent backup and restore, delivery of real account emails and four actual iPhones remain open. Household list text belongs outside the repository.
+
 
 **Household readiness** · Shop → Paste list now reviews a one-time text copy. Select or enter the store, copy one item per line, review plain text explicitly, then save. Recognized completed entries are skipped. Repeated active or cart lines in the same store are skipped. This is not an Apple Notes connection. The older tracked `my-list.json` is static. Keep new household lists out of source control. Do not assume that device shopping lines transfer to a cloud kitchen. The transfer tool currently handles foods and recipes. Verify a shared list with four separate users, cold reopen, offline edits, reconnection, conflict recovery and a separate restore before retiring the shared note.
 

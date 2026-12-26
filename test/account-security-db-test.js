@@ -32,10 +32,22 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await db.exec('reset role');
     const deletion=fs.readFileSync(path.join(__dirname,'../supabase/account-deletion.sql'),'utf8');
     await db.exec(deletion);await db.exec(deletion);
+    await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/household-lists.sql'),'utf8'));
+    const history=()=>db.query("select public.stocked_list_backups($1) as versions",[h.id]);
+    await as(1);await assert.rejects(history,/two-step verification/);check(true,'MFA also protects shopping history');
+    await as(2);await assert.rejects(history,/access changed/);check(true,'outsider cannot query list versions');
     await as(1,'aal2');const invite=(await db.query('select public.stocked_create_invite() as v')).rows[0].v;
     await as(2);await db.query("select public.stocked_join_home($1,'Member')",[invite.token]);
     await db.query("select public.stocked_kitchen_write('household',$1,'items','shared',$2,0,false,$3)",[h.id,JSON.stringify({id:'shared',name:'Shared food'}),id(5)]);
     await db.query("select public.stocked_kitchen_write('personal',$1,'items','private',$2,0,false,$3)",[id(2),JSON.stringify({id:'private',name:'Private food'}),id(6)]);
+    for(let i=0;i<32;i++)await db.query("select public.stocked_kitchen_write('household',$1,'shopping','list',$2,$3,false,$4)",[h.id,JSON.stringify({id:'list',name:'Test'+i,image:'omitted'}),i,id(100+i)]);
+    await assert.rejects(history,/Only the household owner/);check(true,'other members cannot browse list recovery');
+    await as(1,'aal2');
+    await assert.rejects(()=>db.query('select * from public.stocked_list_history'));check(true,'direct history reads denied even to owner');
+    const versions=(await history()).rows[0].versions;
+    check(versions.length===30,'30 most recent nonempty versions retained');
+    const recovered=(await db.query('select public.stocked_list_backups($1,$2) as list',[h.id,versions.at(-1).id])).rows[0].list;
+    check(recovered[0].name==='Test2'&&!('image' in recovered[0]),'snapshot ordering and image exclusion');
     await db.exec('reset role');
     await assert.rejects(()=>db.query('delete from auth.users where id=$1',[id(1)]));
     check((await db.query('select * from auth.users')).rows.length===2,'owner deletion is blocked transactionally while other members remain');
@@ -47,6 +59,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await db.query('delete from auth.users where id=$1',[id(1)]);
     check((await db.query('select * from public.stocked_homes')).rows.length===0,'last-member deletion removes empty household');
     check((await db.query('select * from public.stocked_records')).rows.length===0,'last-member deletion removes remaining cloud records');
+    check((await db.query('select * from public.stocked_list_history')).rows.length===0,'last-member deletion removes list history');
     console.log(`ALL ${checks} ACCOUNT SECURITY DATABASE CHECKS PASS`);
   }finally{await db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

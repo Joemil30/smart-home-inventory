@@ -138,6 +138,7 @@
   }
   function bindSignOut() { root.querySelector('#signout').onclick=()=>task(async()=>{
     const {error}=await state.client.auth.signOut({scope:'local'});if(error)throw error;
+    try{sessionStorage.removeItem('stocked-kitchen');localStorage.removeItem('stocked-open-household');}catch(_){}
     state.epoch++;state.user=null;state.home=null;state.recovery=false;state.invite='';pending('');state.mode='signin';renderAuth();
     status('Signed out on this device. Your local kitchen was not changed.');
   }); }
@@ -160,7 +161,7 @@
   function renderHome() {
     const h=state.home,owner=h.role==='owner';
     shell(`<span class="status-pill">Household membership connected</span><h2>${esc(h.name)}</h2><p class="account-email">${esc(state.user.email)}</p>
-      ${state.syncReady?'<p><a href="kitchens.html">Open kitchens & sharing →</a></p><p class="note">Keep a private kitchen or choose what to copy into the shared household. Nothing from this device is uploaded automatically.</p>':'<p class="note">Inventory sync is not active yet. Your current kitchen remains on this device.</p>'}
+      ${state.syncReady?'<p><a href="./?kitchen=household">Open shared kitchen →</a></p><p><a href="kitchens.html">Open kitchens & sharing →</a></p><p class="note">Keep a private kitchen or choose what to copy into the shared household. Nothing from this device is uploaded automatically.</p>':'<p class="note">Inventory sync is not active yet. Your current kitchen remains on this device.</p>'}
       <div aria-label="Household members">${h.members.map(m=>`<div class="member"><span>${esc(m.name)}${m.user_id===state.user.id?' (you)':''}<small>${m.role==='owner'?'Household owner':'Member'}</small></span>${owner&&m.user_id!==state.user.id?`<button data-remove="${esc(m.user_id)}" class="danger">Remove</button>`:''}</div>`).join('')}</div>
       ${owner?'<button class="primary" id="invite-create">Invite someone</button><p class="note">One person · expires in 48 hours. A new invitation replaces the previous unused link. Only share it with someone you want in your household.</p><div id="invite-result"></div><button id="invite-revoke" class="text-button">Revoke unused invitation</button>':'<button id="leave-home" class="text-button danger">Leave household</button>'}
       ${owner&&h.members.length>1?`<details><summary>Transfer household ownership</summary><p class="note">The new owner can invite and remove people, including you.</p>${h.members.filter(m=>m.user_id!==state.user.id).map(m=>`<button data-transfer="${esc(m.user_id)}">Make ${esc(m.name)} the owner</button>`).join('')}</details>`:''}

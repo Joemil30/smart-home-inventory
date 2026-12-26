@@ -2052,7 +2052,7 @@ function itemInStock(name) {
    that General is the last tab rather than the default one, means the thing
    you just added is on a list you aren't looking at. */
 async function addToList(name, qty, store = S.store || '', meta = {}) {
-  const ex = S.shopping.find(s => !s.deleted && !s.done && (s.store || '') === store && norm(s.name) === norm(name));
+  const ex = S.shopping.find(s => !s.deleted && (!s.done || s.inCart) && (s.store || '') === store && norm(s.name) === norm(name));
   if (ex) {
     if (meta.sourceId) {
       ex.sourceIds = [...new Set([...(ex.sourceIds || []), meta.sourceId])];
@@ -5085,7 +5085,7 @@ function historySheet(c, after) {
       <div class="note" style="margin:0 0 9px">This is what decides which store's history it shows up in.</div>
       ${shops.map(s => `<label style="display:flex;gap:10px;align-items:center;margin-bottom:9px;font-size:14px;font-weight:600">
         <input type="checkbox" data-st="${esc(s.id)}" ${mine[s.id] ? 'checked' : ''} style="width:19px;height:19px;flex:0 0 auto">
-        ${s.emoji || '🏬'} ${esc(s.name)}</label>`).join('')}`}
+        ${esc(s.emoji || '🏬')} ${esc(s.name)}</label>`).join('')}`}
     <label style="margin-top:12px"><span class="lbl">${meal ? 'Times made' : 'Times bought'}</span>
       <input type="number" id="hcount" min="0" value="${c.count || 0}"></label>
     <button class="btn cold" data-a="save" style="margin-top:6px">${icon('check')}Save changes</button>
@@ -6283,6 +6283,54 @@ function catalogPicker({ kind = CAT_PRODUCT, store = '', onPick, multi = true })
    out of, and what's already in the cart — split per store, because a Costco
    run and a corner-shop run are different errands with different lists. */
 // One-time import of text the shopper pastes. Never read the clipboard in the background.
+async function recoverList(store) {
+  const dlg=document.getElementById('dlg');
+  dlg.innerHTML=`<div class="eyebrow">Owner recovery</div><h1>Earlier lists</h1>
+    <p class="note">Up to 30 recent nonempty lists across all stores. Select items to add back to ${esc(storeName(store)||'General')}. Nothing already on your list or in your cart will be replaced.</p>
+    <label><span class="lbl">Saved version</span><select id="list-version" disabled></select></label>
+    <p class="note" role="status" id="version-status">Looking for saved lists…</p>
+    <div id="version-items"></div><button class="btn cold" id="version-add" disabled>Add selected items</button>
+    <button class="btn ghost" id="version-close">Close</button>`;
+  const versions=dlg.querySelector('#list-version'),status=dlg.querySelector('#version-status');
+  const rows=dlg.querySelector('#version-items'),add=dlg.querySelector('#version-add'),close=dlg.querySelector('#version-close');
+  let busy=false,choices=[];
+  const exists=name=>S.shopping.some(s=>!s.deleted&&(!s.done||s.inCart)&&(s.store||'')===store&&norm(s.name)===norm(name));
+  const error=()=>{status.textContent='Could not load that version. Reopen Earlier lists to try again.';};
+  close.onclick=()=>dlg.close();
+  versions.onchange=async()=>{
+    versions.disabled=add.disabled=true;choices=[];rows.replaceChildren();status.textContent='Loading…';
+    try {
+      const lines=await CloudKitchen.listBackups(versions.value);
+      if(!Array.isArray(lines))throw Error('Expired');
+      for (const line of lines) {
+        if(norm(line.store)!==norm(storeName(store)||'General')||exists(line.name))continue;
+        const label=el(`<label style="display:flex;align-items:center;gap:12px;min-height:44px"><input type="checkbox" style="width:22px;height:22px"><span>${esc(line.name)}${line.qty?' × '+esc(line.qty):''}${line.cart?' · Was in cart':''}</span></label>`);
+        choices.push({...line,box:label.querySelector('input')});rows.appendChild(label);
+      }
+      status.textContent=choices.length?'Select missing items to put back on the shopping list.':'No missing items for this store in that version.';
+    }catch{error();}finally{versions.disabled=false;}
+  };
+  rows.onchange=()=>{add.disabled=busy||!choices.some(c=>c.box.checked);};
+  add.onclick=async()=>{
+    if(busy)return;
+    const picked=choices.filter(c=>c.box.checked);busy=true;add.disabled=versions.disabled=close.disabled=true;
+    const prevent=e=>e.preventDefault();dlg.addEventListener('cancel',prevent);
+    try{
+      let n=0;
+      for(const line of picked)if(!exists(line.name)){await addToList(line.name,line.qty,store);n++;}
+      dlg.close();render();toast(n+' added back to the list');
+    }catch{status.textContent='Some items could not be saved. Review your list before retrying.';}
+    finally{dlg.removeEventListener('cancel',prevent);busy=false;versions.disabled=close.disabled=false;}
+  };
+  dlg.showModal();
+  try{
+    const history=await CloudKitchen.listBackups();
+    if(!history.length){status.textContent='No earlier lists yet.';return;}
+    for(const h of history)versions.add(new Option(new Date(h.at).toLocaleString()+' · '+h.count+' items',h.id));
+    await versions.onchange();
+  }catch{error();}
+}
+
 function pasteShoppingList(store) {
   const dlg = document.getElementById('dlg');
   const destination = storeName(store);
@@ -6382,7 +6430,7 @@ function viewShopping(app) {
   const store = S.store || '';
 
   const tabs = el(`<div class="chips">
-    ${stores.map(s => `<button class="chip" data-s="${esc(s.id)}" aria-pressed="${store === s.id}">${s.emoji || '🏬'} ${esc(s.name)}</button>`).join('')}
+    ${stores.map(s => `<button class="chip" data-s="${esc(s.id)}" aria-pressed="${store === s.id}">${esc(s.emoji || '🏬')} ${esc(s.name)}</button>`).join('')}
     <button class="chip" data-s="" aria-pressed="${!store}">General</button>
     <button class="chip" data-a="stores" aria-pressed="false">${icon('plus',16)} Store</button></div>`);
   tabs.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.store = b.dataset.s; S.hq = ''; render(); });
@@ -6430,12 +6478,17 @@ function viewShopping(app) {
   app.appendChild(add);
 
   const pasteBar = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
-    <span class="note" style="font-size:12px">${!SYNC.configured() ? 'On this device · Shared copies won’t update' : 'Import a one-time copy'}</span>
+    <span class="note" style="font-size:12px">${window.CloudKitchen?.active?.mode==='household' ? 'Shared with '+esc(CloudKitchen.active.home.name)+'<br><span id="shop-cloud-state" role="status">'+esc(CloudKitchen.active.status().message)+'</span>' : window.CloudKitchen?.active ? 'Private · Only you' : !SYNC.configured() ? 'On this device · Shared copies won’t update' : 'Import a one-time copy'}</span>
     <button class="btn ghost sm" data-a="paste-list" style="min-height:44px;width:auto;flex-shrink:0">Paste list</button></div>`);
   pasteBar.querySelector('button').onclick = () => pasteShoppingList(store);
   app.appendChild(pasteBar);
 
   app.appendChild(listBox);
+  if (window.CloudKitchen?.active?.mode==='household' && CloudKitchen.active.home.role==='owner') {
+    const history=el('<button class="btn ghost" data-a="earlier-lists">Earlier lists</button>');
+    history.onclick=()=>recoverList(store);
+    app.appendChild(history);
+  }
   repaint();
 
   // The history sits under the live list, scoped to the shop you're standing
@@ -6779,8 +6832,9 @@ function lowStockBand(box, todo) {
 function listProgress(box, todo, done) {
   const total = todo.length + done.length;
   if (!total) return;
-  const members = (S.household?.members || []).slice(0, 4);
-  const shared = SYNC.configured() && members.length > 1;
+  const home = window.CloudKitchen?.active?.mode==='household' ? CloudKitchen.active.home : null;
+  const members = (home?.members || S.household?.members || []).slice(0, 4);
+  const shared = (home || SYNC.configured()) && members.length > 1;
   const pct = Math.round(done.length / total * 100);
   const wrap = el(`<div class="prog">
     ${shared ? `<div class="faces">${members.map(m =>
@@ -6819,7 +6873,14 @@ async function toggleCart(s, box) {
     toast(next.inCart ? s.name + ' in cart' : s.name + ' back on list', async () => {
       const current = S.shopping.find(i => i.id === s.id);
       if (!current || current.deleted || current.updatedAt !== version) return toast('This item changed. Check your list.');
-      try { await saveShopping(before); } catch { toast('Could not undo. Check your list.'); }
+      try {
+        if (window.CloudKitchen?.active) {
+          if (next._cloudPending!==current._cloudPending) return toast('This item changed. Check your list.');
+          before._cloudPending=current._cloudPending;
+          before._cloudRevision=current._cloudRevision;
+        }
+        await saveShopping(before);
+      } catch { toast('Could not undo. Check your list.'); }
     });
   } catch { toast('Could not save. Try again.'); }
   finally { cartWrites.delete(s.id); }
@@ -7609,7 +7670,7 @@ function viewSetup(app) {
       S.household.locations.push(...lower);
     }
     await saveHousehold();
-    S.who = S.household.members[0];
+    S.who = householdShopper() || S.household.members[0];
     S.view = 'home';
     render();
   };
@@ -8668,6 +8729,35 @@ const TAB_OF = { inv: 'pantry', soon: 'pantry', scan: 'pantry', cat: 'profile', 
   insights: 'profile', map: 'pantry', calendar: 'pantry', search: 'pantry' };
 let welcomed = false;
 
+function householdShopper() {
+  const cloud=window.CloudKitchen?.active;
+  return cloud?.mode==='household' ? cloud.home.members.find(m=>m.user_id===cloud.user.id) : null;
+}
+// Never replace a setup form, camera, open sheet, filter or partially typed add.
+// Repaint just the list when the shopper is using the Add field.
+window.canRefreshHousehold=()=> !document.hidden &&
+  !!(S.household || document.querySelector('#waiting-for-owner')) &&
+  ['home','shop','pantry','inv','cook','plan'].includes(S.view) && !cartWrites.size &&
+  !document.querySelector('dialog[open],#welcomeOverlay,#cloud-blocked,#dial:not(.hide),#app details[open]') &&
+  !document.activeElement?.matches('input:not(#sadd),select,textarea,[contenteditable=true]');
+window.refreshHousehold=next=>{
+  if (!next.household) return false;
+  const input=document.querySelector('#sadd');
+  const typing=input&&(document.activeElement===input||input.value);
+  const storeKeys=layout=>JSON.stringify((layout?.stores||[]).map(s=>[s.id,s.name,s.kind]));
+  if(typing&&(S.shopMap||storeKeys(S.household)!==storeKeys(next.household)))return false;
+  Object.assign(S,next);
+  S.who=householdShopper()||S.household.members.find(m=>m.name===S.cfg.who)||S.household.members[0];
+  if(S.store&&!storeOf(S.store)) S.store=null;
+  if(typing) paintShopping(document.getElementById('shoplist'));
+  else {
+    const y=window.scrollY;
+    render();
+    window.scrollTo({top:y,behavior:'instant'});
+  }
+  return true;
+};
+
 function render() {
   const app = document.getElementById('app');
   const nav = document.getElementById('nav');
@@ -8685,6 +8775,10 @@ function render() {
   if (DB.temporary()) app.appendChild(el('<p class="past-review">Temporary storage · Export a backup before closing this tab.</p>'));
   if (!S.household) {
     nav.classList.add('hide'); search.classList.add('hide'); profile.classList.add('hide');
+    if (window.CloudKitchen?.active?.mode==='household' && CloudKitchen.active.home.role!=='owner') {
+      app.appendChild(el('<p id="waiting-for-owner">Your household owner needs to set up the kitchen first. This page will update when it’s ready.</p>'));
+      return;
+    }
     viewSetup(app);
     if (!welcomed) welcomeCarousel(() => { welcomed = true; });   // first-run tour, over the setup form
     return;
@@ -8903,7 +8997,7 @@ function scrubUrl() {
      consistent light default the product now promises. */
   if (!S.cfg.theme || S.cfg.theme === 'system') { S.cfg.theme = 'light'; await saveCfg(); }
   applyTheme();
-  if (S.household) S.who = S.household.members.find(m => m.name === S.cfg.who) || S.household.members[0];
+  if (S.household) S.who = householdShopper() || S.household.members.find(m => m.name === S.cfg.who) || S.household.members[0];
   document.getElementById('searchBtn').onclick = () => { S.view = 'search'; render(); };
   document.getElementById('profileBtn').onclick = () => { S.view = 'profile'; render(); };
   render();

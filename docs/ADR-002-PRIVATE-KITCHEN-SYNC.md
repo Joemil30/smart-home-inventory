@@ -75,13 +75,17 @@ stale tab; its attempted edit is retained as a recovery checkpoint.
 
 ## Refresh, offline behavior and revocation
 
-Sync runs every 30 seconds and on reconnection. An open kitchen accepts offline
-edits into its durable outbox. New page loads require an online identity and
-scope authorization check; failure does not fall back to unverified cloud data.
-The original local kitchen remains available separately.
+The household build checks a server revision every eight seconds while visible,
+on return and on reconnect. It schedules a sync after local changes. The revision
+is the sum of monotonic versions including tombstones within the household.
+This requires the additive household-lists migration. Household choice survives
+a new tab, while authorization is checked again at startup. New snapshots update
+safe views, preserve a draft in the shopping input and wait for open forms.
+A private kitchen still checks every 30 seconds and offers **Load new changes**.
+An already open kitchen queues offline edits. A cold start requires an online
+identity and membership check. The device kitchen can be opened separately.
 
-Remote changes show **Load new changes** rather than replacing an in-progress
-form. Reload applies the new snapshot. Conflict UI compares both versions and
+Conflict UI compares both versions and
 requires an explicit choice. Both are retained in local recovery history.
 
 Removal denies subsequent server reads/writes; active clients lock when an
@@ -91,6 +95,15 @@ Never promise that private data cannot be read by someone controlling the same
 unlocked browser profile or by the Supabase project operator.
 
 ## Recovery and updates
+
+For a shared shopping list the owner can use Shop → Earlier lists. The server
+keeps the last 30 nonempty states across all stores, one per accepted shopping
+write. A single long import can therefore displace multiple snapshots. The
+preview shows missing names for the selected store. Adding selected lines
+creates new open requests with the recorded quantity. It does not reverse
+inventory changes. Each snapshot stores only store and item names, quantity
+and cart state. Deleting the home removes its history. These records are
+held in the same database and cannot protect against provider loss.
 
 App shell cache updates are separate from IndexedDB and server records. Existing
 update tests still deep-compare original stores. Cloud databases use a stable
