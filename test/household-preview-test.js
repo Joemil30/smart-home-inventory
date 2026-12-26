@@ -82,6 +82,24 @@ const out=path.resolve(__dirname,'../local-review/v64');
  await setup.click('.wc-skip',{timeout:2500});await setup.selectOption('#layout','two');await setup.click('#app [data-a=go]');
  await setup.waitForFunction(()=>S.household?.locations.length===6);
  assert.equal(await setup.evaluate(()=>S.items.length),0);
+ await setup.locator('#nav button').nth(3).click();
+ const note='Costco\n- [ ] Apples\n- [x] Rice\n☐ Eggs\n☑ Milk\nEggs\nBread\n✅ Coffee';
+ const paste=async()=>{
+   await setup.click('[data-a=paste-list]');await setup.fill('#paste-store','Costco');
+   await setup.fill('#paste-lines',note);await setup.click('[data-a=review-paste]');
+ };
+ await paste();assert.equal(await setup.locator('#paste-rows input:checked').count(),2);
+ assert.equal(await setup.locator('#paste-rows input').count(),3);
+ await setup.click('[data-a=cancel-paste]');
+ assert.equal(await setup.evaluate(()=>storeList().length),0);
+ await paste();await setup.getByLabel('Bread',{exact:true}).check();
+ await setup.screenshot({path:path.join(out,'paste-list.png')});
+ await setup.click('[data-a=save-paste]');await setup.waitForFunction(()=>S.shopping.length===3);
+ await setup.reload();await setup.locator('#nav button').nth(3).click();
+ await paste();assert.equal(await setup.locator('#paste-rows input').count(),0);
+ assert.deepEqual(await setup.evaluate(()=>S.shopping.filter(s=>storeName(s.store)==='Costco').map(s=>s.name).sort()),['Apples','Bread','Eggs']);
+ assert.equal(await setup.evaluate(()=>S.items.length),0);
+ console.log('PASS pasted Costco checklist, plain text review, cancel, reload and repeat import');
  await setup.close();
  assert.deepEqual(errors,[]);console.log('PASS isolated empty preview, invalid restore rejected, valid restore and new six-place setup');
  }finally{await b.close()}

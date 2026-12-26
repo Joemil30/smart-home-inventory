@@ -6282,6 +6282,95 @@ function catalogPicker({ kind = CAT_PRODUCT, store = '', onPick, multi = true })
    A real checklist. What you still need, what your own history says you're
    out of, and what's already in the cart — split per store, because a Costco
    run and a corner-shop run are different errands with different lists. */
+// One-time import of text the shopper pastes. Never read the clipboard in the background.
+function pasteShoppingList(store) {
+  const dlg = document.getElementById('dlg');
+  const destination = storeName(store);
+  dlg.innerHTML = `<div class="eyebrow">One-time copy</div><h1>Paste a list</h1>
+    <p class="note">Copy the items from Notes, one per line. Later changes in Notes won’t appear here.</p>
+    <label><span class="lbl">Store or list name</span><input id="paste-store" list="paste-stores" placeholder="Costco" value="${esc(destination)}"></label>
+    <datalist id="paste-stores">${storeList().map(s=>`<option value="${esc(s.name)}"></option>`).join('')}</datalist>
+    <label><span class="lbl">Grocery list</span><textarea id="paste-lines" rows="6" placeholder="Milk&#10;Eggs&#10;Paper towels"></textarea></label>
+    <button class="btn ghost" data-a="review-paste">Review items</button>
+    <p class="note" role="status" id="paste-status"></p>
+    <div id="paste-rows"></div>
+    <button class="btn cold" data-a="save-paste" disabled>Add selected items</button>
+    <button class="btn ghost" data-a="cancel-paste">Cancel</button>`;
+  const input = dlg.querySelector('#paste-lines'), target = dlg.querySelector('#paste-store');
+  const rows = dlg.querySelector('#paste-rows'), status = dlg.querySelector('#paste-status');
+  const save = dlg.querySelector('[data-a=save-paste]');
+  let busy = false, picks = [];
+  const selected = () => picks.filter(p=>p.box.checked);
+  const count = () => {
+    save.disabled = !selected().length;
+    save.textContent = 'Add ' + selected().length + ' to ' + target.value.trim();
+  };
+  const reset = () => {
+    picks = []; rows.replaceChildren(); status.textContent='';
+    save.disabled=true; save.textContent='Add selected items';
+  };
+  target.oninput = input.oninput = reset;
+  dlg.querySelector('[data-a=cancel-paste]').onclick = () => dlg.close();
+  const already = (id,name) => S.shopping.some(s => !s.deleted && (!s.done || s.inCart) &&
+    (s.store || '') === id && norm(s.name) === norm(name));
+  dlg.querySelector('[data-a=review-paste]').onclick = () => {
+    reset();
+    const shop = target.value.trim();
+    if (!norm(shop)) {status.textContent='Enter the name of your store first.'; target.focus();return;}
+    const dest = storeList().find(s=>norm(s.name)===norm(shop));
+    let completed=0, duplicates=0, plain=0;
+    const seen = new Set();
+    for (const raw of input.value.split(/[\r\n\u2028\u2029]+/)) {
+      let text = raw.trim().replace(/^(?:[-*•‣–]|\d+[.)])\s+/u,'').trim();
+      if (!text || norm(text) === norm(shop)) continue;
+      if (/^(?:\[\s*[xX✓✔]\s*\]|☑|☒|✅|✓|✔|🗹|◉|●)/u.test(text)) {completed++;continue;}
+      const name = text.replace(/^(?:\[\s*\]|☐|○|◯|⬜|◻)\uFE0F?\s*/u,'').trim();
+      const key = norm(name);
+      if (!key) continue;
+      if (seen.has(key) || (dest && already(dest.id,name))) { duplicates++; continue; }
+      seen.add(key);
+      const checked = text !== name;
+      if (!checked) plain++;
+      const row = el(`<label style="display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--rime);margin:0">
+        <input type="checkbox" style="width:21px;height:21px;flex-shrink:0" ${checked?'checked':''}>
+        <span style="overflow-wrap:anywhere">${esc(name)}</span></label>`);
+      picks.push({name,box:row.querySelector('input')});rows.appendChild(row);
+    }
+    status.textContent = `${completed} checked items skipped · ${duplicates} repeated or already listed. ` +
+      (plain ? 'Some lines have no checkbox. Select only what you still need.' :
+       picks.length ? 'Check the selections below.' : 'No new items found.');
+    rows.onchange=count; count();
+    status.scrollIntoView({block:'nearest'});
+  };
+  save.onclick = async () => {
+    if (busy || !selected().length) return;
+    const choices = selected();
+    busy=true;
+    const prevent = e=>e.preventDefault();
+    dlg.addEventListener('cancel',prevent);
+    const controls = [...dlg.querySelectorAll('button,input,textarea')];
+    controls.forEach(c=>c.disabled=true);
+    let added=0;
+    try {
+      const dest = await addStore(target.value.trim());
+      if (!dest) throw Error('Store could not be created.');
+      for (const {name} of choices) {
+        if (already(dest.id,name)) continue;
+        await addToList(name,'',dest.id);added++;
+      }
+      S.store=dest.id; S.shopMap=false; S.hq='';
+      dlg.close(); render();
+      toast(`${added} added to ${dest.name}`);
+    } catch {
+      status.textContent=`${added} saved. Review again to retry the remaining items.`;
+    } finally {
+      dlg.removeEventListener('cancel',prevent);
+      controls.forEach(c=>c.disabled=false);busy=false;
+    }
+  };
+  dlg.showModal();
+}
+
 function viewShopping(app) {
   app.appendChild(el(`<div><h1 class="shop-heading">The grocery list.</h1><p class="shop-caption">Tap the circle for your cart or the name for options.</p></div>`));
   const stores = storeList();
@@ -6340,8 +6429,11 @@ function viewShopping(app) {
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } };
   app.appendChild(add);
 
-  if (!SYNC.configured())
-    app.appendChild(el(`<div class="note" style="margin:0 0 12px;font-size:12px">On this device · Shared copies won’t update</div>`));
+  const pasteBar = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
+    <span class="note" style="font-size:12px">${!SYNC.configured() ? 'On this device · Shared copies won’t update' : 'Import a one-time copy'}</span>
+    <button class="btn ghost sm" data-a="paste-list" style="min-height:44px;width:auto;flex-shrink:0">Paste list</button></div>`);
+  pasteBar.querySelector('button').onclick = () => pasteShoppingList(store);
+  app.appendChild(pasteBar);
 
   app.appendChild(listBox);
   repaint();
