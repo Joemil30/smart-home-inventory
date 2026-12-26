@@ -37,6 +37,12 @@ The current baseline is an editable shared list on every shopper's phone. Preser
 | [Mappedin](https://www.mappedin.com/resources/blog/integrating-external-product-data-with-map-locations/) and [Instacart location fields](https://docs.instacart.com/catalog/catalog_inventory_file/specifications/in-store-locations) | Mapping and placement data can be linked. Verify who updates the data and which uses each store permits. |
 | [ReciMe TikTok import](https://recime.app/help/en/articles/11625015-von-tiktok-importieren) | A precedent for sharing a recipe. Keep source attribution, flag missing amounts and check permitted access before implementation. |
 
+## Round 4
+
+**Competitive hypothesis.** [Samsung Food+](https://support.samsungfood.com/hc/en-us/articles/32709269852052-What-s-Included-in-Your-Samsung-Food-Subscription) already connects pantry items with shopping and recipe discovery, and [Cooklist](https://cooklist.com/cooklist-app) advertises loyalty-linked purchase imports. Combining these features or aggregating stores alone does not establish a durable advantage. Vendor descriptions do not establish performance after missed updates.
+
+Compare against the existing shared list and a competing app on the same multi-shopper tasks. Include a duplicate request, an intentional second purchase, a partly used package and an overlooked location after several days of inactivity. Measure correct buy or skip decisions, wasted trips, effort for each participant and voluntary reuse. If only the organizer keeps it accurate, count that work. Test demand outside the founding household before investing in retailer-specific infrastructure. Visual direction remains open.
+
 ## Proposed household pilot
 
 No real household trial has taken place. The [restart review](RESTART.md) describes the two proposed interactions and the defects to address before a trial.
