@@ -1,5 +1,9 @@
 # Tests
 
+## Household preview
+
+From the repository root run `node test/preview.cjs` to build two portable HTML copies under the ignored `local-review/v64/` folder. `node test/household-preview-test.js` rebuilds both and uses a disposable, offline Chromium context. It exercises the sample kitchen, a quantity shortfall, location filtering, the cart, partial checkout, receipt choices, rejection of an occupied restore, fresh restore and the optional six-location setup. These tests do not use live providers, a real iPhone or a shared household. Use `PLAYWRIGHT_MODULE` and `CHROME_PATH` to select local installations.
+
 ## Isolated restart walkthrough
 
 `node test/restart-review.js` uses Playwright to exercise a synthetic kitchen, record observed values in `observations.json` and capture 49 screen states. Set `STOCKED_SCREENSHOTS` to a dedicated output directory (files with the same names will be replaced). Set `PLAYWRIGHT_MODULE` and `CHROME_PATH` as needed. Optional `AXE_PATH` points to a local `axe.min.js` (reviewed with axe-core 4.10.3). No remote host or browser profile is required. Workers are blocked for this walkthrough. Run the regular worker and upgrade tests separately.

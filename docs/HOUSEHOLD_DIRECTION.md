@@ -2,6 +2,16 @@
 
 Keep food findable and prevent unnecessary purchases or waste even after missed updates. The test of usefulness is whether maintaining a trustworthy kitchen costs the household less effort than checking shelves themselves. See the [handoff](../HANDOFF.md) for verified capabilities and blockers.
 
+## Local v64 preview
+
+This development build prioritizes finding food, avoiding a second purchase and recovering from a missed update. Its interaction choices are provisional. The installed release remains v63.
+
+- Today shows a kitchen search, a separate past-date review and upcoming dates. Inventory surfaces food names immediately for typical small groups, with full location paths and a timestamp for adding or checking. A check covers the selected appliance and its drawers.
+- In Shop, use **Check at home** to see matches for that trip. Checking the kitchen leaves deliberate requests alone. A circle moves a line into a persistent cart with Undo. In list view, tapping the name opens individual purchase options. **Review & put away** uses the existing receipt review, keeps unticked items in the cart and returns a numeric shortfall to the list. Completed purchases collapse. Selecting a receipt match requires a single exact normalized name and sufficient quantity, followed by an explicit choice. A second independent scan can still duplicate inventory.
+- New multiple units of bulk foods use counts. A single bulk item can use a level. Existing levels stay untouched. Tracking a package count and an open package's level at the same time remains unresolved.
+- Cook flags shortages for a limited set of countable ingredients such as eggs. It labels assumed staples and asks people to verify amounts. No deductions are preselected. Each selected entry deducts one unit or level. Suggestions pause when allergies are configured. Saved recipes still need manual label review.
+- No live retailer connection, passive consumption detection, shared-device rollout, or new social import capability. The sample and empty files focus on offline actions. Network-dependent lookups, account sign-in and AI recognition require a separately configured environment. Use JSON export for local previews.
+
 ## Discovery findings · Round 1
 
 The reported problems are forgotten food, missed dates, duplicate purchases and the effort of deciding what to buy and cook. The goal is to reduce mental effort even if nobody opens the app when something is used. Aim for optional precise cooking guidance without requiring every cook to measure or log ingredients. No household routine has been validated.

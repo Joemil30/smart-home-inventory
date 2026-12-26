@@ -143,7 +143,7 @@ const server = http.createServer((q, r) => {
     render();
     const shown = document.querySelector('.total')?.innerText || '';
     // now buy the bread
-    b.done = true; b.doneAt = Date.now(); await saveShopping(b);
+    b.done = true; b.inCart = true; b.doneAt = Date.now(); await saveShopping(b);
     render();
     return { quiet, shown, after: document.querySelector('.total')?.innerText || '' };
   });

@@ -165,7 +165,7 @@ const server = http.createServer((q, r) => {
     // Scoped to the list itself: the per-store history below it is a
     // separate section and legitimately carries its own heading, the
     // same way "Bought" does.
-    const sects = [...document.querySelectorAll('#shoplist .sect h3')].map(h => h.textContent);
+    const sects = [...document.querySelectorAll('#shoplist .sect h3, #shoplist .purchased-fold summary')].map(h => h.textContent);
     const hasHistory = !!document.querySelector('#shophist .sect h3');
     const tiles = document.querySelectorAll('#shoplist .tile').length;
     const doneTiles = document.querySelectorAll('#shoplist .tile.done').length;

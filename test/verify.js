@@ -425,10 +425,10 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     res.nudgeSkips = (dlg.close(), verifyNudge([canned, milkDated]) === false);   // nothing risky+unconfirmed
     if (dlg.open) dlg.close();
 
-    // Strategy C: extend pushes date out and marks confirmed
+    // An adjusted estimate remains an estimate.
     const before = milkGuess.expires;
     await extendItem(milkGuess, 3);
-    res.extended = milkGuess.expires === before + 3*86400000 && milkGuess.dateConfirmed === true;
+    res.extended = milkGuess.expires === before + 3*86400000 && milkGuess.dateConfirmed === false;
 
     // scorecard renders from log
     S.items = [
@@ -438,7 +438,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     ];
     S.view = 'soon'; render();
     const txt = document.getElementById('app').textContent;
-    res.scorecard = /Food scorecard/.test(txt) && /RESCUED/.test(txt) && /DAY STREAK/.test(txt);
+    res.scorecard = /Food scorecard/.test(txt) && /USED/.test(txt) && /DAY STREAK/.test(txt);
     return res;
   });
   ok('expiry: a detected printed date is used and marked confirmed', ex.detectedUsed === true, JSON.stringify(ex));
@@ -447,8 +447,8 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
   ok('expiry: high-risk categories classified correctly', ex.highRisk === true);
   ok('nudge: only high-risk unconfirmed items are flagged (milk yes, beans no)', ex.nudgeShows === true);
   ok('nudge: skips when nothing risky+unconfirmed', ex.nudgeSkips === true);
-  ok('still-good: extend pushes date out and confirms it', ex.extended === true);
-  ok('scorecard: renders rescued/wasted/streak from the log', ex.scorecard === true);
+  ok('estimate: extending cannot confirm a printed date', ex.extended === true);
+  ok('scorecard: renders used/wasted/streak from the log', ex.scorecard === true);
 
   // ---- K. shopping list + sync engine (offline/mock) ----
   const sk = await page.evaluate(async () => {
@@ -472,7 +472,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     res.towelsNotStock = itemInStock('Paper towels') === 0;
     S.view = 'shop'; render();
     const txt = document.getElementById('app').textContent;
-    res.viewShows = /Have 1/.test(txt) && /Paper towels/.test(txt);   // stock pill now reads "✓ Have N"
+    res.viewShows = /Similar item/.test(txt) && /2 × Whole Milk/.test(txt) && /Paper towels/.test(txt);   // show recorded units, not the number of batches
     res.shopTab = /Shop/.test(document.getElementById('nav').textContent);   // shopping is a bottom-nav tab now
 
     // Module 1: checking a shopping item offers to convert it into the pantry

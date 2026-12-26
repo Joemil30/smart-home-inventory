@@ -1,5 +1,13 @@
 # Backup and restore
 
+## Local v64 preview
+
+Export remains JSON v2. The configuration filter now also excludes the legacy household code. Snapshots contain personal data. Keep them private. The portable preview files support JSON export and have separate local database names. A temporary storage warning means edits will be lost when the tab closes.
+
+Use **Restore a backup** during setup in a fresh browser profile. Ordinary restore validates the sections and household structure, refuses existing records or a conflicting layout and writes to local IndexedDB in a single transaction. It refuses cloud restore. Built-in sample catalog import remains a separate additive path. No database version change or conversion of existing items occurs. This is a limited recovery path, with no general merge or cross-device conflict resolution.
+
+If a preview fails, keep the original device unchanged. Export its preview data separately if available. The published release can be inspected from tag `stocked-v63` in a separate checkout. Never open an older build on top of the preview database as a rollback.
+
 ## Protect the phone and desktop first
 
 The owner clarified that neither installation has been used for real household tracking. Design research can proceed without exports. These steps apply when preserving real data or preparing storage changes.

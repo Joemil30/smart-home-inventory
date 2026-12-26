@@ -154,7 +154,7 @@ const server = http.createServer((q, r) => {
     render();
     const start = document.querySelector('.prog')?.innerText;
     const s = S.shopping.find(x => x.name === 'Bread');
-    s.done = true; s.doneAt = Date.now(); await saveShopping(s);
+    s.done = true; s.inCart = true; s.doneAt = Date.now(); await saveShopping(s);
     render();
     const bar = document.querySelector('.pgbar i');
     return { empty, start, after: document.querySelector('.prog')?.innerText,

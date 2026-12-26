@@ -163,7 +163,7 @@ const server = http.createServer((q, r) => {
     c.remove(); return out;
   });
   ok('recipe: the ratio is printed on the card', card.text === '3 / 5 ingredients', String(card.text));
-  ok('recipe: and spelled out underneath', /3\/5 ingredients at home/i.test(card.readiness), card.readiness);
+  ok('recipe: and spelled out underneath', /3\/5 names matched/i.test(card.readiness), card.readiness);
 
   // ---- G. Have everything filter ----
   await seed();
@@ -175,7 +175,7 @@ const server = http.createServer((q, r) => {
     S.items = [{ id:'i', name:'A', cat:'other', loc:'uf', deleted:false, mode:'count', qty:1, expires:Date.now()+9e8, added:Date.now() }];
     S.view = 'cook'; S.cookTab = 'suggested'; S.recipeFilter = 'all'; render();
     const all = [...document.querySelectorAll('#app .recipe-card h3')].map(h => h.textContent);
-    const hasToggle = /Have everything/i.test(document.getElementById('app').textContent);
+    const hasToggle = /All names matched/i.test(document.getElementById('app').textContent);
     S.recipeFilter = 'ready'; render();
     const filtered = [...document.querySelectorAll('#app .recipe-card h3')].map(h => h.textContent);
     S.recipeFilter = 'all';

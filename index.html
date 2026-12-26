@@ -631,12 +631,12 @@ label .lbl{font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:up
 .calnav button{width:38px;height:38px;border-radius:50%;background:var(--fog);color:var(--frost);
   display:grid;place-items:center}
 .calnav button svg{stroke:currentColor;fill:none;stroke-width:2}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .cd{text-align:center;font-size:10.5px;font-weight:800;color:var(--vapor-dim);
   letter-spacing:.05em;padding-bottom:4px}
 .cc{aspect-ratio:1;border-radius:11px;background:var(--fog);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:2px;position:relative}
-.cc.empty{background:transparent}
+.cc.empty{background:transparent;padding:0;min-width:0}
 .cc .dn{font-size:13px;font-weight:700;color:var(--vapor)}
 .cc .dc{font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px;
   background:var(--scrim);color:var(--frost)}
@@ -978,6 +978,39 @@ const DB = (() => {
       cloud = await window.CloudKitchen?.init();
       if (cloud) return;
       try { await open(); } catch (e) { mem = {}; STORES.forEach(s => mem[s] = new Map()); }
+    },
+    temporary: () => !!mem,
+    // The emptiness check and all writes share one transaction, including across tabs.
+    async restoreEmpty(groups, household, cfg) {
+      if (cloud) throw new Error('Use a local kitchen to restore.');
+      const occupied = 'Kitchen already contains data. Restore in a fresh browser profile.';
+      const stores = Object.keys(groups);
+      const compatible = current => !current || JSON.stringify(current) === JSON.stringify(household);
+      if (mem) {
+        if (stores.some(k => mem[k].size) || !compatible(mem.meta.get('household'))) throw new Error(occupied);
+        const staged = {...mem, meta:new Map(mem.meta)};
+        for (const k of stores) staged[k] = new Map(groups[k].map(r => [r.id,r]));
+        staged.meta.set('household',household);
+        staged.meta.set('cfg',cfg);
+        mem = staged;
+        return;
+      }
+      return new Promise((resolve,reject) => {
+        const t = db.transaction([...stores,'meta'],'readwrite');
+        let problem;
+        t.oncomplete = () => resolve();
+        t.onabort = () => reject(problem || t.error || new Error('Restore stopped.'));
+        const counts = stores.map(s => t.objectStore(s).count());
+        const current = t.objectStore('meta').get('household');
+        current.onsuccess = () => {
+          try {
+            if (!compatible(current.result) || counts.some(r => r.result)) throw new Error(occupied);
+            for (const k of stores) for (const row of groups[k]) t.objectStore(k).add(row);
+            t.objectStore('meta').put(household);
+            t.objectStore('meta').put(cfg);
+          } catch (e) { problem=e; t.abort(); }
+        };
+      });
     },
     get: (s, id) => cloud ? cloud.get(s,id) : mem ? Promise.resolve(mem[s].get(id)) : p(tx(s).get(id)),
     all: (s) => cloud ? cloud.all(s) : mem ? Promise.resolve([...mem[s].values()]) : p(tx(s).getAll()),
@@ -1883,7 +1916,7 @@ function ingredientMatch(a, b) {
   return !!x && !!y && (x === y || (` ${x} `).includes(` ${y} `) || (` ${y} `).includes(` ${x} `));
 }
 
-function recipeAvailability(r) {
+function recipeAvailability(r, scale = 1) {
   const all = recipeIngredientObjects(r);
   /* Generated suggestions already tell us which ingredient lines are in the
      kitchen and which are missing. Preserve that declared split. Built-in,
@@ -1894,15 +1927,28 @@ function recipeAvailability(r) {
     const have = all.filter(i => !missingKeys.has(i.key));
     return { all, have, missing, haveCount: have.length, totalCount: all.length };
   }
-  const pantry = S.items.filter(i => !i.deleted).map(i => i.name);
+  const pantry = S.items.filter(i => !i.deleted && !(freshness(i).left < 0));
   const staples = S.household?.staples || [];
   const have = [], missing = [];
-  all.forEach(i => (pantry.some(p => ingredientMatch(i.name, p)) || staples.some(p => ingredientMatch(i.name, p)) ? have : missing).push(i));
+  for (const i of all) {
+    const matches = pantry.filter(p => ingredientMatch(i.name,p.name));
+    i.places = [...new Set(matches.map(p => locationPath(p.loc)))];
+    i.assumed = !matches.length && staples.some(p => ingredientMatch(i.name,p));
+    // Only compare like units. A carton of eggs or a bag of onions is not one egg or onion.
+    const portion = leadingAmount(i.raw);
+    if (portion && /^(eggs?|onions?|bell peppers?|carrots?|potatoes|bananas?|limes?|lemons?|avocados?)$/i.test(portion.rest.trim()) &&
+        matches.length && matches.every(p => p.mode === 'count' && canon(p.name) === canon(portion.rest))) {
+      const haveQty = matches.reduce((sum, p) => sum + Number(p.qty), 0);
+      i.short = Math.max(0, Math.ceil(portion.amount * scale) - haveQty);
+    }
+    ((matches.length || i.assumed) && !i.short ? have : missing).push(i);
+  }
   return { all, have, missing, haveCount: have.length, totalCount: all.length };
 }
 
 function recipeAllowed(r) {
-  const blocked = [...(S.household?.allergies || []), ...(S.household?.dislikes || [])];
+  if (S.household?.allergies?.length) return false;
+  const blocked = S.household?.dislikes || [];
   return !blocked.some(x => recipeIngredientObjects(r).some(i => ingredientMatch(i.name, x)));
 }
 
@@ -1993,10 +2039,8 @@ function recipeScore(r) {
 /* how many of this (by fuzzy name) are actually in the house right now —
    powers the shopping list's "you already have it" guard. */
 function itemInStock(name) {
-  // fuzzy so a misspelled shopping entry ("chedar") still spots the real
-  // item ("Cheddar") in the pantry. Threshold a touch stricter to avoid
-  // false "you already have it" positives.
-  return S.items.filter(i => !i.deleted && fuzzyHit(name, i.name, 0.55)).length;
+  return stockMatches(name).length;
+
 }
 /* `store` scopes the line to one shop's list ('' = any store). Dedupe is
    per-store: milk on the Costco list and milk on the corner-shop list are
@@ -2021,7 +2065,7 @@ async function addToList(name, qty, store = S.store || '', meta = {}) {
   // can be two errands — but say so, because silently duplicating across
   // lists is exactly how you come home with two of everything.
   const other = S.shopping.find(s => !s.deleted && !s.done && (s.store || '') !== store && fuzzyHit(name, s.name, 0.6));
-  const known = catalogFind(name);
+  const known = exactProduct(name);
   // Always land on a category, even for something typed once and never seen
   // before — that category is what files it into the right aisle.
   const it = { id: uid(), name: String(name).trim(), qty: qty || '', store,
@@ -2158,7 +2202,7 @@ function shoppingToPantry(s, after) {
     await addItem({ name: s.name, cat: s.cat || guessCat(s.name), loc: dlg.querySelector('#cloc').value,
       qty: parseInt(dlg.querySelector('#cqty').value) || 1, image: s.image || null, store: s.store || '',
       price: Number.isFinite(price) ? price : null });
-    s.done = true; s.missing = false; s.doneAt = Date.now();
+    s.inCart = false; s.done = true; s.missing = false; s.doneAt = Date.now();
     if (Number.isFinite(price)) s.price = price;      // remembered for the running total
     await saveShopping(s);
     finish(); toast(`${s.name} added to your pantry`);
@@ -2169,13 +2213,13 @@ function shoppingToPantry(s, after) {
     // canonical name, so buying the same thing again bumps the one record
     // rather than filling the history with near-copies.
     await recordCatalog({ name: s.name, cat: s.cat || guessCat(s.name), image: s.image || null }, { store: s.store || '' });
-    s.done = true; s.missing = false; s.doneAt = Date.now(); await saveShopping(s);
+    s.inCart = false; s.done = true; s.missing = false; s.doneAt = Date.now(); await saveShopping(s);
     finish(); toast(`${s.name} saved to your ${storeName(s.store) || 'general'} history`);
   };
   dlg.querySelector('[data-a=miss]').onclick = async () => {
     // Out of stock at the shop. Off the active list so you stop looking for
     // it, but flagged in Completed — and deliberately NOT recorded as a buy.
-    s.done = true; s.missing = true; s.doneAt = Date.now(); await saveShopping(s);
+    s.inCart = false; s.done = true; s.missing = true; s.doneAt = Date.now(); await saveShopping(s);
     finish(); toast(`Marked — ${storeName(s.store) || 'the store'} didn't have it`);
   };
   dlg.querySelector('[data-a=c]').onclick = () => dlg.close();
@@ -2198,7 +2242,7 @@ async function addItem({ name, cat, loc, qty = 1, barcode = null, packSize = nul
       { store, loc:existing.loc, bump:!S.catalog.some(c=>c.id===catId(existing.name,existing.barcode)) });
     return existing;
   }
-  const mode = packSize ? 'pack' : unitModeFor(cat);
+  const mode = packSize ? 'pack' : qty > 1 ? 'count' : unitModeFor(cat);
   const it = {
     id: importId || uid(), name, brand, cat, loc, barcode, image,
     mode,
@@ -2285,9 +2329,9 @@ async function deplete(it, why = 'used') {
 async function markOpened(it) {
   const before = JSON.parse(JSON.stringify(it));
   it.opened = true;
-  it.expires = Math.min(it.expires, estimateExpiry(it.cat, it.loc, true));
+  if (!it.dateConfirmed) it.expires = Math.min(it.expires, estimateExpiry(it.cat, it.loc, true));
   await saveItem(it);
-  toast(`Opened — clock reset to ${fmtDate(it.expires).replace('EXP ', '')}`, async () => { await saveItem(before); });
+  toast(it.dateConfirmed ? 'Opened · recorded date kept. Check the package.' : `Opened · estimated ${fmtDate(it.expires).replace('EXP ', '')}`, async () => { await saveItem(before); });
 }
 
 /* The waste log. The only feature here that saves money instead of
@@ -3064,12 +3108,17 @@ function tileEl({ name, meta = '', image = null, emoji = '🍽️', badge = '', 
 
 /* The inline "what does the pantry say about this" pill. */
 const STOCK_TAG = {
-  have: n => `<span class="tag have">Have ${n}</span>`,
+  have: n => `<span class="tag have">${n == null ? 'In inventory' : n + ' recorded'}</span>`,
   low:  n => `<span class="tag low">Running low</span>`,
-  out:  () => `<span class="tag out">You're out</span>`,
+  out:  () => `<span class="tag out">None recorded</span>`,
   new:  () => '',
 };
-const stockTag = name => { const s = stockState(name); return STOCK_TAG[s.state](s.n); };
+const stockTag = name => {
+  const s = stockState(name);
+  if (s.similar) return '<span class="tag low">Similar item · check</span>';
+  if (s.pastDate) return '<span class="tag low">Check dates</span>';
+  return STOCK_TAG[s.state](s.n);
+};
 
 /* Already on a list, and whose? This is the question you actually have while
    browsing your history — "did I already put this in the basket?" — and
@@ -3104,6 +3153,18 @@ function monthStats() {
   return { rescued, binned, used };
 }
 
+function locationPath(id) {
+  const place = S.household?.locations.find(l => l.id === id);
+  return place?.parent ? locName(place.parent) + ' › ' + place.name : locName(id);
+}
+function stockEvidence(it) {
+  const when = it.checkedAt || it.addedAt || it.added;
+  if (!when) return 'Unverified';
+  const date = new Date(when);
+  if (!Number.isFinite(date.getTime())) return 'Unverified';
+  const age = Math.round((today() - date.setHours(0,0,0,0)) / DAY);
+  return (it.checkedAt ? 'Checked ' : 'Added ') + (age === 0 ? 'today' : age === 1 ? 'yesterday' : date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:age>330?'numeric':undefined}));
+}
 const locName = id => S.household?.locations.find(l => l.id === id)?.name || '?';
 
 /* ================================================================
@@ -3345,8 +3406,9 @@ function itemRow(it) {
     ${thumbHtml(it)}
     <div class="body">
       <div class="nm">${esc(it.name)}</div>
+      <div class="food-place">${esc(locationPath(it.loc))} · ${esc(stockEvidence(it))}</div>
       <div class="meta">
-        <span class="stamp">${f.label}</span>
+        <span class="stamp">${it.dateConfirmed ? '' : 'Est. '}${f.label}</span>
         <span class="qty">${q}${it.opened ? ' · opened' : ''}</span>
       </div>
     </div>
@@ -3502,33 +3564,33 @@ async function addOne(it) {
   toast(`${it.name} — one more`, async () => { await saveItem(before); });
 }
 
-/* Strategy C: your nose beats the guess. One tap pushes the date out and
-   marks it confirmed, so it stops nagging you. */
+/* Rescheduling an estimate never confirms a printed date. */
 async function extendItem(it, days) {
   const before = JSON.parse(JSON.stringify(it));
+  if (it.dateConfirmed) return toast('Recorded date kept. Edit the date to correct it.');
   it.expires = (it.expires || today()) + days * DAY;
-  it.dateConfirmed = true;
+  it.dateConfirmed = false;
   await saveItem(it);
   await logAction('still good', it.name);
-  toast(`${it.name} — good to ${fmtDate(it.expires).replace('EXP ', '')}`, async () => { await saveItem(before); });
+  toast(`${it.name} — estimated ${fmtDate(it.expires).replace('EXP ', '')}`, async () => { await saveItem(before); });
 }
 
 function itemSheet(it) {
   const dlg = document.getElementById('dlg');
   const f = freshness(it);
-  const estimate = isHighRisk(it.cat) && !it.dateConfirmed;
+  const estimate = !it.dateConfirmed;
   dlg.innerHTML = `
     <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">
       ${bigPicHtml(it)}
       <div style="min-width:0">
-        <div class="eyebrow">${esc(locName(it.loc))} · ${esc(it.cat)}</div>
+        <div class="eyebrow">${esc(locationPath(it.loc))} · ${esc(stockEvidence(it))}</div>
         <h1 style="margin:3px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</h1>
         <div class="stamp" style="--rail:${f.rail};font-size:12px">${f.label}${estimate ? ' · <span style="color:var(--thaw)">est</span>' : ''}${it.brand ? ' · ' + esc(it.brand) : ''}</div>
       </div>
     </div>
-    <div class="row" style="margin-bottom:8px">
-      <button class="btn ghost" data-a="ext3">Still good · +3d</button>
-      <button class="btn ghost" data-a="ext7">Still good · +1wk</button>
+    <div class="row" style="margin-bottom:8px${it.dateConfirmed ? ';display:none' : ''}">
+      <button class="btn ghost" data-a="ext3">Estimate +3d</button>
+      <button class="btn ghost" data-a="ext7">Estimate +1wk</button>
     </div>
     <button class="btn ghost" data-a="move" style="margin-bottom:8px;font-weight:600">📍 Move to another shelf</button>
     <button class="btn ghost" data-a="photo" style="margin-bottom:8px">📷 Change photo</button>
@@ -3860,11 +3922,33 @@ const catalogFind = (name, kind = CAT_PRODUCT) =>
      low  — in the house but nearly gone
      out  — you've bought this before and there is none left
      new  — never seen it; say nothing rather than guess */
+function exactProduct(name) {
+  return S.catalog.find(c => !c.deleted && catKind(c) === CAT_PRODUCT && canon(name) === canon(c.name));
+}
+function stockMatches(name) {
+  const active = S.items.filter(i => !i.deleted);
+  const exact = active.filter(i => canon(name) === canon(i.name));
+  if (exact.length) return exact;
+  // Search can suggest spelling corrections. Shopping cannot claim ownership
+  // from text similarity (e.g. bread vs chicken breast).
+  const q = canon(name);
+  if (!q) return [];
+  return active.filter(i => {
+    const candidate = canon(i.name);
+    if (candidate.endsWith(' ' + q)) return true;
+    // One typo in a long word can suggest a check, never a confirmed count.
+    return q.length >= 6 && !q.includes(' ') && candidate.split(' ').some(w =>
+      w[0] === q[0] && Math.abs(q.length - w.length) <= 1 && editDistance(q,w) === 1);
+  });
+}
 function stockState(name) {
-  const hits = S.items.filter(i => !i.deleted && fuzzyHit(name, i.name, 0.55));
-  if (!hits.length) return { state: catalogFind(name) ? 'out' : 'new', n: 0 };
-  const low = hits.every(i => i.mode === 'level' ? (i.level || 0) <= 1 : (i.qty || 0) <= 1);
-  return { state: low ? 'low' : 'have', n: hits.length };
+  const hits = stockMatches(name);
+  if (!hits.length) return { state: exactProduct(name) ? 'out' : 'new', n: 0 };
+  const countable = hits.every(i => i.mode === 'count' && canon(i.name) === canon(hits[0].name));
+  const n = countable ? hits.reduce((total,i) => total + Number(i.qty),0) : null;
+  const low = countable ? n <= 1 : hits.length === 1 && hits.every(i => i.mode === 'level' ? (i.level || 0) <= 1 : (i.qty || 0) <= 1);
+  return { state: low ? 'low' : 'have', n, similar:canon(name) !== canon(hits[0].name),
+    pastDate:hits.some(i => freshness(i).left < 0) };
 }
 
 /* Bought before, none in the house now, not already on the list. The
@@ -4020,7 +4104,10 @@ function viewInv(app) {
   chips.appendChild(mk('all', `All (${live.length})`));
   if (S.view !== 'pantry') topLocations().forEach(l =>
     chips.appendChild(mk(l.id, `${l.name} (${itemsIn(l.id).length})`)));
-  app.appendChild(chips);
+  if (S.view === 'pantry' && app.querySelector('.location-strip')) {
+    const strip = app.querySelector('.location-strip');
+    strip.prepend(chips.firstElementChild);
+  } else app.appendChild(chips);
 
   /* Expiration-status filter (Module 2) — counts respect the shelf filter. */
   const fam = S.loc === 'all' ? null : new Set(locFamily(S.loc));
@@ -4101,7 +4188,7 @@ function paintList(box) {
     if (!hits.length) {
       box.appendChild(el(`<div class="empty">
         <div class="big">No match for "${esc(S.q)}"</div>
-        <div class="sub">Nothing in the house by that name. If it really is here, the inventory has drifted — scan it in.</div></div>`));
+        <div class="sub">Try a shorter name or check the filters.</div></div>`));
       return searchHistory(box, S.q);
     }
     paintRows(box, hits.slice(0, 60));
@@ -4130,28 +4217,30 @@ function paintList(box) {
   const groups = {};
   const key = i => S.loc === 'all' ? i.loc : i.cat;
   live.forEach(i => (groups[key(i)] ||= []).push(i));
-  const label = k => S.loc === 'all' ? locName(k) : CAT_LABEL(k);
+  const label = k => S.loc === 'all' ? locationPath(k) : CAT_LABEL(k);
   const openAll = live.length <= 25;
   const gkey = k => S.loc + ':' + k;
 
   Object.entries(groups)
     .sort((a, b) => Math.min(...a[1].map(i => i.expires)) - Math.min(...b[1].map(i => i.expires)))
-    .forEach(([k, list]) => {
+    .forEach(([k, list], index) => {
       list.sort((a, b) => a.expires - b.expires);
       const worst = freshness(list[0]);
       const urgent = list.filter(i => freshness(i).left <= 3).length;
-      const d = el(`<details ${openAll || S.open.has(gkey(k)) ? 'open' : ''} style="margin-bottom:6px">
+      const d = el(`<details ${openAll || (index === 0 && list.length <= 40 && !S.closedGroup?.has(gkey(k))) || S.open.has(gkey(k)) ? 'open' : ''} style="margin-bottom:6px">
         <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:9px;
           padding:11px 12px;background:var(--shelf);border:1px solid var(--rime);border-radius:var(--r)">
           <span style="width:4px;height:17px;border-radius:2px;background:${urgent ? worst.rail : 'var(--rime-hi)'}"></span>
           <span class="code" style="font-size:12px;flex:1">${esc(label(k))}</span>
-          ${urgent ? `<span class="code" style="font-size:10px;color:${worst.rail}">${urgent} USE SOON</span>` : ''}
+          ${urgent ? `<span class="code" style="font-size:10px;color:${worst.rail}">${urgent} TO CHECK</span>` : ''}
           <span class="code" style="font-size:11px;color:var(--vapor-dim)">${list.length}</span>
         </summary>
         <div class="grp" style="padding-top:6px"></div></details>`);
       const body = d.querySelector('.grp');
       const build = () => { if (d.dataset.built) return; paintRows(body, list); d.dataset.built = '1'; };
       d.addEventListener('toggle', () => {
+        S.closedGroup ||= new Set();
+        d.open ? S.closedGroup.delete(gkey(k)) : S.closedGroup.add(gkey(k));
         d.open ? S.open.add(gkey(k)) : S.open.delete(gkey(k));
         if (d.open) build();
       });
@@ -4227,7 +4316,7 @@ function viewSoon(app) {
   /* Food scorecard — the family motivator. Rescued = eaten/used before it
      went bad; wasted = logged as thrown out; streak = days since the last
      waste. All computed from the log we already keep. */
-  const rescued = S.items.filter(i => i.deleted && !i.wasted).length;
+  const rescued = S.items.filter(i => i.deleted && i.goneAt && !i.wasted && !i.reconciledAt).length;
   const wastedN = wasted.length;
   const rescuedPct = (rescued + wastedN) ? Math.round(rescued / (rescued + wastedN) * 100) : null;
   const lastWaste = wasted.reduce((m, i) => Math.max(m, i.wastedAt || 0), 0);
@@ -4236,24 +4325,26 @@ function viewSoon(app) {
     app.appendChild(el(`<div class="card">
       <div class="eyebrow" style="margin-bottom:10px">Food scorecard</div>
       <div style="display:flex;text-align:center">
-        <div style="flex:1"><div class="code" style="font-size:23px;color:var(--fresh)">${rescued}</div><div class="tag">RESCUED</div></div>
+        <div style="flex:1"><div class="code" style="font-size:23px;color:var(--fresh)">${rescued}</div><div class="tag">USED</div></div>
         <div style="flex:1"><div class="code" style="font-size:23px;color:var(--spoil)">${wastedN}</div><div class="tag">WASTED</div></div>
         <div style="flex:1"><div class="code" style="font-size:23px">${streak !== null ? '🔥' + streak : '✨'}</div><div class="tag">${streak !== null ? 'DAY STREAK' : 'ZERO WASTE'}</div></div>
       </div>
-      ${rescuedPct !== null ? `<div class="note" style="text-align:center;margin-top:11px">You've eaten <b>${rescuedPct}%</b> of what came in before it went bad.</div>` : ''}
+      ${rescuedPct !== null ? `<div class="note" style="text-align:center;margin-top:11px">${rescuedPct}% of logged finishes were marked used.</div>` : ''}
     </div>`));
   }
 
   if (!soon.length) {
-    app.appendChild(el(`<div class="empty"><div class="ei">${icon('check', 34)}</div><div class="big">Nothing dying</div>
-      <div class="sub">Everything in the house has more than a week. Enjoy it.</div></div>`));
+    app.appendChild(el(`<div class="empty"><div class="ei">${icon('check', 34)}</div><div class="big">No dates to review</div>
+      <div class="sub">No recorded dates in the next week.</div></div>`));
   } else {
     const dead = soon.filter(i => freshness(i).left < 0);
     if (dead.length) app.appendChild(el(`<div class="card" style="border-color:var(--spoil)">
       <div class="eyebrow" style="color:var(--spoil);margin-bottom:5px">Past date</div>
-      <div class="note">${dead.length} item${dead.length > 1 ? 's' : ''}. Check them — the date is a guess, your nose isn't. Tap <b>⋯ → Threw it out</b> so the waste log learns.</div></div>`));
-    app.appendChild(el(`<h2 style="margin:14px 0 8px">Eat me first</h2>`));
-    soon.forEach(i => app.appendChild(itemRow(i)));
+      <div class="note">${dead.length} item${dead.length > 1 ? 's' : ''}. Review the package and storage instructions. Estimates can be wrong.</div></div>`));
+    dead.forEach(i => app.appendChild(itemRow(i)));
+    const upcoming = soon.filter(i => freshness(i).left >= 0);
+    if (upcoming.length) app.appendChild(el('<h2 style="margin:14px 0 8px">In the next week</h2>'));
+    upcoming.forEach(i => app.appendChild(itemRow(i)));
   }
 
   if (wasted.length) {
@@ -4505,11 +4596,11 @@ async function addRecipeMissing(r) {
      said were already present. */
   const rec = r.availability ? r : recomputeMissing(r);
   const missing = rec.availability.missing;
-  if (!missing.length) return toast('You already have everything');
+  if (!missing.length) return toast('All names matched. Check quantities.');
   let added = 0;
   for (const i of missing) {
     const before = S.shopping.length;
-    await addToList(i.name, '', S.store || '', { sourceType:'recipe', sourceId:r.id || canon(r.name), sourceName:r.name, recipeLine:i.raw });
+    await addToList(i.name, i.short ? String(i.short) : '', S.store || '', { sourceType:'recipe', sourceId:r.id || canon(r.name), sourceName:r.name, recipeLine:i.raw });
     if (S.shopping.length > before) added++;
   }
   toast(added ? `${added} missing item${added === 1 ? '' : 's'} added` : 'Those ingredients are already on your list');
@@ -4631,20 +4722,27 @@ async function openCookingMode(r, servings, mode) {
   paint(); if (!dlg.open) dlg.showModal();
 }
 function showRecipeDetail(raw, opts = {}) {
-  const r = recomputeMissing(raw), a = r.availability, n = a.missing.length, dlg = document.getElementById('dlg');
+  const r = recomputeMissing(raw), dlg = document.getElementById('dlg');
   const base = r.servings || 2, servings = Math.max(1, opts.servings || base), mode = opts.mode || S.cfg.recipeUnits || 'original';
-  const factor = servings / base, emoji = foodEmoji(r.name, '') || '🍳', status = n === 0 ? 'Ready to cook' : n <= 2 ? 'Almost ready' : `Need ${n}`;
-  const line = i => esc(scaledIngredient(i.raw, factor, mode));
+  const a = r.availability = recipeAvailability(r, servings / base);
+  const n = a.missing.length;
+  const factor = servings / base, emoji = foodEmoji(r.name, '') || '🍳', status = n === 0 ? 'Check amounts' : n <= 2 ? 'Check your list' : `Need ${n}`;
+  const line = i => {
+    const note = i.short ? `Need ${i.short} more · ${i.places.join(', ')}` :
+      i.assumed ? 'Assumed staple · check first' : i.places?.join(', ');
+    return esc(scaledIngredient(i.raw, factor, mode)) + (note ? '<small class="food-place">' + esc(note) + '</small>' : '');
+  };
   dlg.innerHTML = `<div class="recipe-detail-hero"><span>${emoji}</span></div>
     <div class="eyebrow">${r.builtin ? 'From the Stocked kitchen' : 'Your recipe collection'}</div><h1 class="recipe-detail-heading">${esc(r.name)}</h1>
-    <div class="recipe-detail-summary"><span>${r.minutes ? `${r.minutes} min` : 'Time not added'} · ${status}</span><span>${a.haveCount}/${a.totalCount} at home</span></div>${recipeCred(r)}
+    <div class="recipe-detail-summary"><span>${r.minutes ? `${r.minutes} min` : 'Time not added'} · ${status}</span><span>${a.haveCount}/${a.totalCount} matched</span></div>${recipeCred(r)}
+    ${S.household?.allergies?.length ? '<p class="past-review">Review all ingredients and labels. Allergens are not verified.</p>' : ''}
     <div class="recipe-control"><div class="control-box"><div class="lbl">Servings</div><div class="serving-stepper"><button data-a="less" aria-label="Fewer servings">−</button><strong>${servings}</strong><button data-a="more" aria-label="More servings">+</button></div></div>
       <div class="control-box"><div class="lbl">Measurements</div><select class="unit-select" id="runits"><option value="original" ${mode==='original'?'selected':''}>Original</option><option value="metric" ${mode==='metric'?'selected':''}>Metric</option><option value="us" ${mode==='us'?'selected':''}>US customary</option></select></div></div>
     <button class="btn cold" data-a="start">${icon('utensils',16)}Start cooking</button>
     <div class="recipe-detail-tabs" role="tablist" aria-label="Recipe sections"><button role="tab" aria-selected="${opts.panel !== 'steps'}" aria-controls="recipe-ingredients" id="ingredients-tab" data-panel="ingredients">Ingredients</button><button role="tab" aria-selected="${opts.panel === 'steps'}" aria-controls="recipe-method" id="steps-tab" data-panel="steps">Steps</button></div>
     <div id="recipe-ingredients" role="tabpanel" aria-labelledby="ingredients-tab" ${opts.panel === 'steps' ? 'hidden' : ''}>
-    <div class="ingredient-groups"><section><div class="lbl">From your kitchen · ${a.have.length}</div>${a.have.length ? a.have.map(i => `<div class="ingredient-row have">${icon('check',16)}<span>${line(i)}</span></div>`).join('') : '<div class="note">No ingredients matched yet.</div>'}</section>
-      <section><div class="lbl">You need · ${a.missing.length}</div>${a.missing.length ? a.missing.map(i => `<div class="ingredient-row need">${icon('plus',14)}<span>${line(i)}</span></div>`).join('') : '<div class="ingredient-row have">'+icon('check',14)+'<span>Nothing missing</span></div>'}</section></div>
+    <div class="ingredient-groups"><section><div class="lbl">Kitchen matches · ${a.have.length}</div>${a.have.length ? a.have.map(i => `<div class="ingredient-row have">${icon('check',16)}<span>${line(i)}</span></div>`).join('') : '<div class="note">No ingredients matched yet.</div>'}</section>
+      <section><div class="lbl">You need · ${a.missing.length}</div>${a.missing.length ? a.missing.map(i => `<div class="ingredient-row need">${icon('plus',14)}<span>${line(i)}</span></div>`).join('') : '<div class="ingredient-row have">'+icon('check',14)+'<span>All names matched · check amounts</span></div>'}</section></div>
     ${n ? `<button class="btn cold" data-a="add" style="margin:4px 0 10px">${icon('plus',16)}Add missing ingredients</button>` : ''}
     <p class="availability-note">Matches ingredient names, not exact quantities. Check amounts and dates before cooking.</p></div>
     <div id="recipe-method" role="tabpanel" aria-labelledby="steps-tab" ${opts.panel !== 'steps' ? 'hidden' : ''}>${(r.steps || []).length ? `<ol class="recipe-steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol>` : '<p class="availability-note">No steps saved. Open the original source for instructions.</p>'}</div>
@@ -4665,7 +4763,8 @@ function showRecipeDetail(raw, opts = {}) {
   const redraw = next => { const top=dlg.scrollTop; showRecipeDetail(r,{servings,mode,panel,...next}); dlg.scrollTop=top; };
   dlg.querySelector('[data-a=less]').onclick = () => redraw({servings:Math.max(1,servings-1)});
   dlg.querySelector('[data-a=more]').onclick = () => redraw({servings:servings+1});
-  dlg.querySelector('#runits').onchange = async e => { const value=e.target.value; S.cfg.recipeUnits=value; await saveCfg(); redraw({mode:value}); };
+  dlg.querySelector('#runits').onchange = async e => { const value=e.target.value; S.cfg.recipeUnits=value; redraw({mode:value});
+    try { await saveCfg(); } catch { toast('Measurements changed for this session only.'); } };
   dlg.querySelector('[data-a=add]')?.addEventListener('click', async () => { await addRecipeMissing(r); dlg.close(); });
   dlg.querySelector('[data-a=start]').onclick = () => openCookingMode(r,servings,mode);
   dlg.querySelector('[data-a=plan]').onclick = () => { dlg.close(); pickDayForRecipe(r); };
@@ -4683,7 +4782,7 @@ function recipeCardEl(r) {
   const n = a.missing.length;
   const mr = matchRatio(r);
   const emoji = foodEmoji(r.name, '') || '🍳';
-  const status = n === 0 ? 'Ready to cook' : n <= 2 ? 'Almost ready' : `Need ${n}`;
+  const status = n === 0 ? 'Check amounts' : n <= 2 ? 'Check your list' : `Need ${n}`;
   const tags = (r.tags || []).slice(0, 2);
   const card = el(`<article class="recipe-card">
     <button class="recipe-cover" data-a="how" aria-label="Open ${esc(r.name)}">
@@ -4696,7 +4795,7 @@ function recipeCardEl(r) {
       <button class="recipe-title" data-a="title"><h3>${esc(r.name)}</h3></button>
       <div class="rc-meta"><b>${r.minutes ? `${r.minutes} min` : 'Time not added'}${tags.includes('vegetarian') ? ' · Vegetarian' : ''}</b></div>
       ${recipeCred(r)}
-      <div class="recipe-readiness">${n ? `<b>${mr.have}/${mr.total} ingredients at home</b>` : `<b>All ingredients at home</b>`}${r.rescues?.length ? '<br>Uses food to check soon' : ''}</div>
+      <div class="recipe-readiness">${n ? `<b>${mr.have}/${mr.total} names matched</b>` : `<b>All names matched</b>`}${r.rescues?.length ? '<br>Uses food to check soon' : ''}</div>
       <div class="rc-act">
         <button class="btn cold sm" data-a="open">View recipe</button>
         ${n ? `<button class="btn ghost sm" data-a="add">${icon('plus',15)}Add ${n} missing</button>` : `<button class="btn ghost sm" data-a="cook">I made this</button>`}
@@ -4804,9 +4903,16 @@ function viewCook(app) {
     return;
   }
 
+  if (S.household?.allergies?.length) {
+    app.appendChild(el('<p class="past-review">Suggestions paused because allergies are listed. Open Saved to review your own recipes and check ingredient labels.</p>'));
+    const imp = el('<button class="btn ghost">Import a recipe</button>');
+    imp.onclick = () => importRecipeSheet(() => render());
+    app.appendChild(imp);
+    return;
+  }
   const readyN = localRecipeFeed().filter(r => !r.availability.missing.length).length;
   const intro = el(`<div class="recipe-intro"><div><h1>Dinner, figured out.</h1>
-    <p>${live.length ? `${readyN} ready now. More possibilities below.` : 'Good food starts with what you have.'}</p></div></div>`);
+    <p>${live.length ? `${readyN} full matches · Check amounts before cooking.` : 'Good food starts with what you have.'}</p></div></div>`);
   app.appendChild(intro);
   const capture=el(`<div class="recipe-top-actions"><button class="btn ghost" data-a="capture">${icon('plus',17)}Add recipe</button><button class="btn ghost" data-a="plan">${icon('calendar',17)}Meal plan</button></div>`);
   capture.querySelector('[data-a=capture]').onclick=()=>importRecipeSheet(()=>render());
@@ -4817,7 +4923,7 @@ function viewCook(app) {
   search.querySelector('input').oninput = e => { S.recipeQ = e.target.value; renderRecipes(out, filteredRecipeFeed()); };
   app.appendChild(search);
 
-  const filters = [['all','All'],['soon','Use soon'],['ready','Have everything'],['quick','Under 30 min'],['protein','High protein'],['vegetarian','Vegetarian']];
+  const filters = [['all','All'],['soon','Use soon'],['ready','All names matched'],['quick','Under 30 min'],['protein','High protein'],['vegetarian','Vegetarian']];
   const chips = el(`<div class="recipe-filters">${filters.map(([id,label]) => `<button data-f="${id}" aria-pressed="${(S.recipeFilter || 'all') === id}">${esc(label)}</button>`).join('')}</div>`);
   chips.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
     S.recipeFilter = b.dataset.f; renderRecipes(out, filteredRecipeFeed());
@@ -4855,7 +4961,7 @@ function renderRecipes(out, source = filteredRecipeFeed()) {
     const grid = el(`<div class="recipe-grid"></div>`); rows.forEach(r => grid.appendChild(recipeCardEl(r))); out.appendChild(grid);
   };
   shelf('Use it up', 'Meals that use food needing attention first', r => r.rescues?.length);
-  shelf('Ready now', 'Everything is already in your kitchen', r => !r.availability.missing.length);
+  shelf('Kitchen matches', 'Check quantities and dates before cooking', r => !r.availability.missing.length);
   shelf('Almost ready', 'One or two things away', r => r.availability.missing.length <= 2);
   shelf('More inspiration', 'Worth saving for another night', () => true);
 }
@@ -5074,19 +5180,19 @@ function addHistorySheet({ kind = CAT_PRODUCT, store = '', after } = {}) {
    theory and your counter is reality. You grabbed 3 peppers, not 2. */
 function cookDeduct(r) {
   const live = S.items.filter(i => !i.deleted);
-  const hits = live.filter(i => r.uses.some(u => {
-    const a = u.toLowerCase(), b = i.name.toLowerCase();
-    return a.includes(b) || b.includes(a);
-  }));
+  const ingredients = recipeIngredientObjects(r);
+  const hits = live.filter(i => ingredients.some(u => ingredientMatch(u.name,i.name)));
   const dlg = document.getElementById('dlg');
   dlg.innerHTML = `<div class="eyebrow">Made it</div><h1 style="margin:6px 0 6px">${esc(r.name)}</h1>
-    <p class="note" style="margin:0 0 14px">Untick anything you didn't actually use up.</p>
+    <p class="note" style="margin:0 0 14px">Choose only what you used. Each check removes one unit or lowers the level one step. Leave partial amounts unchecked.</p>
     ${hits.map(i => `<label style="display:flex;gap:10px;align-items:center;margin-bottom:9px;font-size:14px;font-weight:600">
-      <input type="checkbox" checked data-id="${i.id}" style="width:19px;height:19px;flex:0 0 auto">${esc(i.name)}</label>`).join('') ||
+      <input type="checkbox" data-id="${esc(i.id)}" style="width:19px;height:19px;flex:0 0 auto"><span>${esc(i.name)}<small class="food-place">${esc(locationPath(i.loc))} · ${i.mode === 'level' ? esc(LEVELS[i.level]) : i.mode === 'pack' ? 'one from pack' : i.qty + ' recorded'}</small></span></label>`).join('') ||
       `<div class="note" style="margin-bottom:14px">Couldn't match anything to your inventory — nothing will change.</div>`}
-    <button class="btn cold" data-a="go">Deduct these</button>
+    <button class="btn cold" data-a="go">Finish cooking</button>
     <button class="btn ghost" data-a="c" style="margin-top:8px;border:none;color:var(--vapor)">Cancel</button>`;
   dlg.querySelector('[data-a=go]').onclick = async () => {
+    if (dlg.querySelector('[data-a=go]').disabled) return;
+    dlg.querySelector('[data-a=go]').disabled = true;
     const ids = [...dlg.querySelectorAll('input:checked')].map(c => c.dataset.id);
     const undos = [];
     for (const id of ids) undos.push(await deplete(S.items.find(i => i.id === id), 'cooked'));
@@ -5095,7 +5201,8 @@ function cookDeduct(r) {
     await recordCatalog({ name: r.name, kind: CAT_MEAL, image: r.image || null,
       emoji: foodEmoji(r.name, '') || '🍽️', uses: undefined }, {});
     dlg.close(); render();
-    toast(`${r.name} — ${ids.length} deducted`, async () => { for (const u of undos) await u(); });
+    if (ids.length) toast(`${r.name} — ${ids.length} deducted`, async () => { for (const u of undos) await u(); });
+    else toast('Meal recorded · inventory unchanged');
   };
   dlg.querySelector('[data-a=c]').onclick = () => dlg.close();
   dlg.showModal();
@@ -5219,7 +5326,7 @@ function viewScan(app) {
   const rl = wrap.querySelector('#rloc');
   if (rl) rl.onchange = e => { S.cfg.rapidLoc = e.target.value; saveCfg(); render(); };
   wrap.querySelector('[data-a=manual]').onclick = () => manualSheet();
-  wrap.querySelector('#pick').onchange = e => e.target.files[0] && photoFlow(e.target.files[0]);
+  wrap.querySelector('#pick').onchange = e => e.target.files[0] && photoFlow(e.target.files[0], mode);
   wrap.querySelector('[data-a=photo]').onclick = () => wrap.querySelector('#pick').click();
   wrap.querySelector('#rcpt').onchange = e => e.target.files[0] && receiptFlow(e.target.files[0]);
   wrap.querySelector('[data-a=receipt]').onclick = () => wrap.querySelector('#rcpt').click();
@@ -5449,8 +5556,8 @@ const toB64 = f => new Promise(res => {
 
 /* Photo flow: groceries on the counter (add) or ingredients laid out
    before cooking (deplete). Same camera, opposite sign. */
-async function photoFlow(file) {
-  const mode = S.cfg.scanMode === 'out' ? 'deplete' : 'add';
+async function photoFlow(file, intent = 'in') {
+  const mode = intent === 'out' ? 'deplete' : 'add';
   const dlg = document.getElementById('dlg');
   dlg.innerHTML = `<h1 style="margin:0 0 12px"><span class="spin"></span> Looking…</h1>
     <p class="note">Matching against the ${S.items.filter(i => !i.deleted).length} things you already have.</p>`;
@@ -5546,7 +5653,7 @@ async function addReceiptItems(items, sel) {
     const preferred = f.loc || remembered?.lastLoc;
     const loc = sel === 'auto' ? ((S.household.locations || []).some(l => l.id === preferred) ? preferred : defaultLoc(cat)) : sel;
     added.push(await addItem({ name: f.name, cat, loc, qty: f.count || 1, expires: parseExpiry(f.expiry),
-      image: remembered?.image || null, brand: remembered?.brand || '', store: S.store || '', importId:f.importId || null }));
+      image: remembered?.image || null, brand: remembered?.brand || '', store: f.store ?? S.store ?? '', importId:f.importId || null }));
   }
   return added;
 }
@@ -5575,23 +5682,29 @@ async function receiptFlow(file) {
 }
 
 /* Shared review surface: extraction never writes food without a human check. */
-function reviewReceipt(found) {
+// Only a single exact line with a covered quantity can be checked off.
+// Keep the original version so later requests survive an open review.
+function reviewReceipt(found, fromCart = false) {
+    const openLines = S.shopping.filter(s => !s.deleted && (!s.done || s.inCart))
+      .map(s => ({...s}));
+    const matches = new Map();
+    const savedFoods = [];
     const dlg = document.getElementById('dlg');
-    const importIds = found.map(() => uid());
+    const importIds = found.map(f => f.cartLine ? 'cart-' + f.cartLine.id + '-' + f.cartLine.doneAt : uid());
     const catOpts = sel => CATS.map(c => `<option value="${c}"${c === sel ? ' selected' : ''}>${esc(CAT_LABEL(c))}</option>`).join('');
-    dlg.innerHTML = `<div class="eyebrow">From your receipt</div>
+    dlg.innerHTML = `<div class="eyebrow">${fromCart ? 'After checkout' : 'From your receipt'}</div>
       <h1 style="margin:6px 0 6px">Put your groceries away.</h1>
-      <p class="note" style="margin:0 0 12px">${found.length} items found. Fix names and counts, then untick anything you don’t want to track. Dates are estimates—not dates read from packaging.</p>
-      <div class="receipt-memory">${icon('book',20)}<span><b>Your catalog builds itself.</b> Every saved food is remembered for next time, including its shelf. Already added this trip? Untick it here.</span></div>
+      <p class="note" style="margin:0 0 12px">${fromCart ? 'Select what you bought. Unselected items stay in the cart.' : 'Check names and counts. Mark matching requests below to update your list.'} Dates are estimates.</p>
+      <div class="receipt-memory">${icon('book',20)}<span><b>Already put something away?</b> Leave it unchecked here to avoid adding it twice.</span></div>
       <div id="rlist">${found.map((f, i) => `<div class="card" data-row="${i}" style="padding:10px;margin-bottom:8px;display:flex;gap:9px;align-items:center">
         <input type="checkbox" checked data-i="${i}" aria-label="Include ${esc(f.name)}" style="width:20px;height:20px;flex:0 0 auto">
         <div style="flex:1;min-width:0">
-          <input class="rnm" data-i="${i}" aria-label="Food name" value="${esc(f.name)}" style="padding:7px 9px;font-size:14px;font-weight:600;margin-bottom:5px">
+          <input class="rnm" ${fromCart ? 'readonly' : ''} data-i="${i}" aria-label="Food name" value="${esc(f.name)}" style="padding:7px 9px;font-size:14px;font-weight:600;margin-bottom:5px">
           <div style="display:flex;gap:6px">
             <select class="rcat" data-i="${i}" aria-label="Food category" style="flex:1;min-width:0;padding:6px 8px;font-size:12px">${catOpts(CATS.includes(f.cat) ? f.cat : 'other')}</select>
             <input class="rqty" data-i="${i}" type="number" min="1" value="${f.count || 1}" style="width:60px;padding:6px 8px;font-size:12px" aria-label="Quantity">
 
-          </div><p class="receipt-stock note" data-i="${i}" style="margin:6px 0 0"></p>
+          </div><p class="receipt-stock note" data-i="${i}" style="margin:6px 0 0"></p><div class="receipt-match"></div>
         </div></div>`).join('')}</div>
       <label style="margin-top:2px"><span class="lbl">Put them on</span><select id="loc">
         <option value="auto" selected>Remembered shelf, or by food type</option>
@@ -5600,41 +5713,86 @@ function reviewReceipt(found) {
       <button class="btn cold" data-a="go">Add to inventory</button>
       <button class="btn ghost" data-a="c" style="margin-top:8px;border:none;color:var(--vapor)">Cancel</button>`;
     const updateHints = () => dlg.querySelectorAll('.receipt-stock').forEach(p => {
+      const i = +p.dataset.i;
+      const row = p.closest('[data-row]');
+      if (row.querySelector('[data-saved]')) return;
+      const slot = row.querySelector('.receipt-match');
+      const wasChecked = slot.querySelector('input')?.checked;
+      const previous = matches.get(i);
+      slot.replaceChildren();
+      matches.delete(i);
       const name = dlg.querySelector(`.rnm[data-i="${p.dataset.i}"]`).value;
-      const matches = S.items.filter(i => !i.deleted && canon(i.name) === canon(name));
-      p.textContent = matches.length ? `Already at home · ${[...new Set(matches.map(i => locName(i.loc)))].join(', ')}. This adds a separate purchase.` : '';
+      const owned = S.items.filter(it => !it.deleted && canon(it.name) === canon(name));
+      p.textContent = owned.length ? `Already at home · ${[...new Set(owned.map(it => locationPath(it.loc)))].join(', ')}. This adds a separate purchase.` : '';
+      const line = found[i].cartLine;
+      const candidates = openLines.filter(s => line ? s.id === line.id :
+        norm(s.name) === norm(name) && (!S.store || !s.store || S.store === s.store));
+      if (!candidates.length) return;
+      const s = candidates[0];
+      if (fromCart) {
+        matches.set(i,s);
+        const left = Number(s.qty || 1) - Number(row.querySelector('.rqty').value);
+        slot.textContent = left > 0 ? `${left} will stay on the list` : 'Moves to Bought after saving';
+        return;
+      }
+      const qty = Number(row.querySelector('.rqty').value);
+      if (candidates.length !== 1 || !Number.isInteger(qty) || !(qty >= Number(s.qty || 1))) {
+        slot.textContent = 'Check the requested amount separately. List stays unchanged.';
+        return;
+      }
+      matches.set(i, s);
+      const label = 'Also mark bought · ' + (storeName(s.store) || 'General');
+      slot.innerHTML = `<label><input type="checkbox" ${previous === s && wasChecked ? 'checked' : ''}>${esc(label)}</label>`;
     });
-    dlg.querySelectorAll('.rnm').forEach(input => input.oninput = updateHints); updateHints();
+    dlg.querySelectorAll('.rnm,.rqty').forEach(input => input.oninput = updateHints); updateHints();
     let busy = false;
     dlg.querySelector('[data-a=go]').onclick = async () => {
       if (busy) return;
-      const picks = [...dlg.querySelectorAll('#rlist input[type=checkbox]:checked')].map(c => {
+      const picks = [...dlg.querySelectorAll('#rlist input[data-i][type=checkbox]:checked')].map(c => {
         const i = +c.dataset.i;
         return {
           name: (dlg.querySelector(`.rnm[data-i="${i}"]`).value || found[i].name).trim(),
           cat: dlg.querySelector(`.rcat[data-i="${i}"]`).value,
-          count: parseInt(dlg.querySelector(`.rqty[data-i="${i}"]`).value) || 1,
+          count: Number(dlg.querySelector(`.rqty[data-i="${i}"]`).value),
           expiry: found[i].expiry,
+          purchase: fromCart || c.closest('[data-row]').querySelector('.receipt-match input:checked') ? matches.get(i) : null,
+          store: found[i].cartLine?.store ?? S.store ?? '',
           importId: importIds[i],
           row: c,
         };
       }).filter(p => p.name);
       if (!picks.length) { dlg.querySelector('#receipt-status').textContent = 'Select at least one food to save.'; return; }
+      if (picks.some(p => !Number.isSafeInteger(p.count) || p.count < 1)) {
+        dlg.querySelector('#receipt-status').textContent = 'Use whole quantities of at least one.';
+        return;
+      }
       busy = true;
       const controls = [...dlg.querySelectorAll('button,input,select')];
       controls.forEach(c => c.disabled = true);
       const preventClose = e => e.preventDefault(); dlg.addEventListener('cancel', preventClose);
-      const added = [];
+      const added = savedFoods;
       try {
         for (const pick of picks) {
-          added.push(...await addReceiptItems([pick], dlg.querySelector('#loc').value));
+          const s = pick.purchase;
+          const same = () => S.shopping.some(x => x.id === s.id && x.updatedAt === s.updatedAt &&
+            !x.deleted && x.done === s.done && x.name === s.name && x.qty === s.qty);
+          if (fromCart && !s) throw new Error('Check the requested quantity or untick the product to leave it in your cart.');
+          if (s && !same()) throw new Error('List changed. Reopen the review.');
+          const [food] = await addReceiptItems([pick], dlg.querySelector('#loc').value);
+          if (!added.some(it => it.id === food.id)) added.push(food);
+          if (s && same()) {
+            const remaining = Number(s.qty || 1) - pick.count;
+            const partial = Number.isSafeInteger(remaining) && remaining > 0;
+            await saveShopping({...s, qty:partial ? String(remaining) : s.qty, done:!partial,
+              doneAt:partial ? null : Date.now(), inCart:false, missing:false});
+          }
           pick.row.checked = false; pick.row.dataset.saved = '1';
           pick.row.closest('[data-row]').classList.add('receipt-saved');
         }
         toast(`${added.length} saved · find them again in Your catalog`);
         if (!verifyNudge(added)) { dlg.close(); render(); }
       } catch (e) {
-        dlg.querySelector('#receipt-status').textContent = `${added.length} saved. The remaining items could not be saved: ${e.message}. Try again without re-adding the saved rows.`;
+        dlg.querySelector('#receipt-status').textContent = `${added.length} saved. Changes could not finish. ${e.message} Retry here to avoid adding saved food twice.`;
       } finally {
         busy = false; dlg.removeEventListener('cancel', preventClose);
         controls.forEach(c => c.disabled = c.closest('[data-row]')?.querySelector('[data-saved]') != null);
@@ -6125,7 +6283,7 @@ function catalogPicker({ kind = CAT_PRODUCT, store = '', onPick, multi = true })
    out of, and what's already in the cart — split per store, because a Costco
    run and a corner-shop run are different errands with different lists. */
 function viewShopping(app) {
-  app.appendChild(el(`<div><h1 class="shop-heading">The grocery list.</h1><p class="shop-caption">A little help from what’s already home.</p></div>`));
+  app.appendChild(el(`<div><h1 class="shop-heading">The grocery list.</h1><p class="shop-caption">Tap the circle for your cart or the name for options.</p></div>`));
   const stores = storeList();
   // Shops come first and General comes LAST, because that's the order the
   // lists actually matter in: a Costco run is a real errand with its own
@@ -6183,7 +6341,7 @@ function viewShopping(app) {
   app.appendChild(add);
 
   if (!SYNC.configured())
-    app.appendChild(el(`<div class="note" style="margin:0 0 12px;font-size:12px">Saved on this device · Sharing setup in Profile</div>`));
+    app.appendChild(el(`<div class="note" style="margin:0 0 12px;font-size:12px">On this device · Shared copies won’t update</div>`));
 
   app.appendChild(listBox);
   repaint();
@@ -6555,26 +6713,56 @@ function runningTotal(box, todo, done) {
       <span>$${all.toFixed(2)} total</span></div></div>`));
 }
 
+// A cart is reversible and survives refresh. Buying and shelving come later.
+const cartWrites = new Set();
+async function toggleCart(s, box) {
+  if (cartWrites.has(s.id) || !S.shopping.includes(s) || s.deleted) return;
+  cartWrites.add(s.id);
+  const before = {...s};
+  try {
+    const next = {...s, done:!s.done, inCart:!s.done, missing:false, doneAt:s.done ? null : Date.now()};
+    await saveShopping(next);
+    const version = next.updatedAt;
+    paintShopping(box);
+    toast(next.inCart ? s.name + ' in cart' : s.name + ' back on list', async () => {
+      const current = S.shopping.find(i => i.id === s.id);
+      if (!current || current.deleted || current.updatedAt !== version) return toast('This item changed. Check your list.');
+      try { await saveShopping(before); } catch { toast('Could not undo. Check your list.'); }
+    });
+  } catch { toast('Could not save. Try again.'); }
+  finally { cartWrites.delete(s.id); }
+}
+
+function cartReview(cart) {
+  reviewReceipt(cart.map(s => ({name:s.name, cat:s.cat || guessCat(s.name),
+    count:/^[1-9]\d*$/.test(s.qty) ? Number(s.qty) : 1, cartLine:s})), true);
+}
+
+function stockHint(name) {
+  const entries = stockMatches(name);
+  return entries.map(i => {
+    const amount = i.mode === 'level' ? LEVELS[i.level] : i.mode === 'pack' ? i.qty + ' packs' : i.qty + ' ×';
+    return `${amount} ${i.name} · ${locationPath(i.loc)} · ${stockEvidence(i)}${freshness(i).left < 0 ? ' · past date' : ''}`;
+  }).join('\n');
+}
+
 function shopRow(s, box, flash = false) {
-  const owned=S.items.filter(i=>!i.deleted&&ingredientMatch(s.name,i.name));
-  const homeHint=owned.length ? owned.slice(0,2).map(i=>`${i.mode==='count' ? i.qty+' × ' : ''}${i.name} · ${locName(i.loc)}`).join('; ') : '';
+  const homeHint = s.done ? '' : stockHint(s.name);
   const st = s.done
-    ? (s.missing ? `<span class="tag out">Didn't have it</span>` : `<span class="tag have">In the cart</span>`)
+    ? (s.missing ? `<span class="tag out">Didn't have it</span>` : `<span class="tag have">${s.inCart ? 'In cart' : 'Purchased'}</span>`)
     : stockTag(s.name);
   const row = el(`<div class="item srow${s.done ? ' done' : ''}${flash ? ' added' : ''}">
-    <button class="cbx" data-a="chk" aria-label="${s.done ? 'Undo' : 'Got it'}">${s.done ? icon('check', 16) : ''}</button>
-    <div class="body"><div class="nm">${esc(shownName(s))}${s.qty ? ` <span class="qty">×${esc(s.qty)}</span>` : ''}</div>
+    <button class="cbx" data-a="chk" aria-label="${s.done ? 'Return to list' : 'Add to cart'} · ${esc(s.name)}">${s.done ? icon('check', 16) : ''}</button>
+    <button type="button" data-a="details" class="body" aria-label="${s.done && !s.inCart ? 'Return to list' : 'Purchase options for'} ${esc(s.name)}"><div class="nm">${esc(shownName(s))}${s.qty ? ` <span class="qty">×${esc(s.qty)}</span>` : ''}</div>
       ${shownName(s) !== s.name ? `<div class="orig">${esc(s.name)}</div>` : ''}
       ${st || s.price ? `<div class="meta">${st || ''}${s.price ? `<span class="tag price">$${Number(s.price).toFixed(2)}</span>` : ''}</div>` : ''}
       ${!s.done && homeHint ? `<div class="shop-inventory-hint">At home: ${esc(homeHint)}</div>` : ''}
-      ${s.sourceName ? `<div class="shop-inventory-hint">For ${esc(s.sourceName)}</div>` : ''}</div>
+      ${s.sourceName ? `<div class="shop-inventory-hint">For ${esc(s.sourceName)}</div>` : ''}</button>
     <div class="act"><button data-a="del" aria-label="Remove ${esc(s.name)}">${icon('x', 16)}</button></div>
   </div>`);
-  row.querySelector('[data-a=chk]').onclick = async () => {
-    tap();
-    if (s.done) { s.done = false; s.missing = false; await saveShopping(s); paintShopping(box); }
-    else shoppingToPantry(s, () => { row.classList.add('leaving'); setTimeout(() => paintShopping(box), 210); });
-  };
+  row.querySelector('[data-a=chk]').onclick = () => { tap(); toggleCart(s, box); };
+  row.querySelector('[data-a=details]').onclick = () => s.done && !s.inCart
+    ? toggleCart(s, box) : shoppingToPantry(s, () => paintShopping(box));
   row.querySelector('[data-a=del]').onclick = () => removeFromList(s, () => paintShopping(box));
   return row;
 }
@@ -6595,10 +6783,10 @@ async function removeFromList(s, after) {
 
 function shopTile(s, box, flash = false) {
   const store = S.store || '';
-  const known = catalogFind(s.name);
+  const known = exactProduct(s.name);
   const meta = s.done
-    ? (s.missing ? `<span class="tag out">Store didn't have it</span>` : `<span class="tag have">✓ In the cart</span>`)
-    : (stockTag(s.name) || `<span class="tag miss">Not in the house</span>`);
+    ? (s.missing ? `<span class="tag out">Store didn't have it</span>` : `<span class="tag have">✓ ${s.inCart ? 'In cart' : 'Bought'}</span>`)
+    : (stockTag(s.name) || `<span class="tag miss">No record</span>`);
   const t = tileEl({
     name: s.name + (s.qty ? ` ×${s.qty}` : ''),
     meta,
@@ -6607,12 +6795,7 @@ function shopTile(s, box, flash = false) {
     badge: !store && s.store ? esc(storeName(s.store)) : '',
     checked: !!s.done,
     checkLabel: s.done ? 'Undo' : 'Got it',
-    onCheck: async () => {
-      if (s.done) { s.done = false; s.missing = false; await saveShopping(s); paintShopping(box); }
-      // Let it animate out of the active list before the repaint moves it to
-      // Bought, so the change is something you watch rather than discover.
-      else shoppingToPantry(s, () => { t.classList.add('leaving'); setTimeout(() => paintShopping(box), 210); });
-    },
+    onCheck: () => toggleCart(s, box),
     onCorner: () => removeFromList(s, () => paintShopping(box)),
   });
   if (flash) t.classList.add('added');   // so you can see where a new line landed
@@ -6635,16 +6818,31 @@ function paintShopping(box, flashId = '') {
     box.appendChild(strip);
   }
 
-  listProgress(box, todo, done);
+  const cart = done.filter(s => s.inCart);
+  const bought = done.filter(s => !s.inCart && !s.missing);
+  listProgress(box, todo, cart);
   missedBand(box, store);
-  runningTotal(box, todo, done);
+  runningTotal(box, todo, cart);
+  if (cart.length) {
+    const review = el(`<button class="cart-review" data-a="review-cart">${icon('cart',18)}<span>${cart.length} in cart</span>Review & put away ${icon('chevron',15)}</button>`);
+    review.onclick = () => cartReview(cart);
+    box.appendChild(review);
+  }
 
   /* Sending the list to whoever is actually going. Sits at the top, not
      buried at the bottom, because you use it before you leave the house. */
   if (todo.length) {
-    const sh = el(`<button class="btn ghost sm" style="margin:0 0 12px auto;display:flex">${icon('share',16)}Share list</button>`);
+    const bar = el('<div class="trip-actions"></div>');
+    const shortlist = new Set(todo.flatMap(s => stockMatches(s.name).map(i => i.id)));
+    if (shortlist.size) {
+      const check = el(`<button class="btn ghost sm" data-a="trip-check">${icon('check',16)}Check at home · ${shortlist.size}</button>`);
+      check.onclick = () => kitchenCheck(shortlist);
+      bar.appendChild(check);
+    }
+    const sh = el(`<button class="btn ghost sm">${icon('share',16)}Share list</button>`);
     sh.onclick = () => shareList(store);
-    box.appendChild(sh);
+    bar.appendChild(sh);
+    box.appendChild(bar);
   }
 
   // No "Need to get" heading — the list IS the things to get. A header over
@@ -6683,21 +6881,21 @@ function paintShopping(box, flashId = '') {
     } else todo.forEach(s => box.appendChild(shopRow(s, box, s.id === flashId)));
   } else {
     box.appendChild(el(`<div class="empty"><div class="ei">${icon('cart', 34)}</div><div class="big">${done.length ? 'All done' : 'Nothing on the list'}</div>
-      <div class="sub">${done.length ? "Everything here is in the cart."
+      <div class="sub">${cart.length ? "Check your cart after checkout."
         : "Add what you need — or pull from what you've bought before."}</div></div>`));
   }
 
-  if (done.length) {
-    box.appendChild(el(`<div class="sect"><h3>Bought</h3><span class="n">${done.length}</span></div>`));
+  for (const group of [cart, bought]) {
+    if (!group.length) continue;
+    const fold = el(`<details class="recipe-extras purchased-fold"><summary>${group === cart ? 'In cart' : 'Bought'} · ${group.length}</summary></details>`);
+    box.appendChild(fold);
     if (S.cfg.shopView === 'photos') {
-      const g = el(`<div class="tiles${done.length === 1 ? ' one' : ''}"></div>`);
-      done.forEach(s => g.appendChild(shopTile(s, box)));
-      box.appendChild(g);
-    } else done.forEach(s => box.appendChild(shopRow(s, box)));
-    /* Sweep the things you actually bought. Anything the shop DIDN'T have is
-       deliberately left behind, because it's the one line you still need —
-       it stays available in the "Didn't get last time" band above. */
-    const sweep = done.filter(s => !s.missing);
+      const g = el(`<div class="tiles${group.length === 1 ? ' one' : ''}"></div>`);
+      group.forEach(s => g.appendChild(shopTile(s, box)));
+      fold.appendChild(g);
+    } else group.forEach(s => fold.appendChild(shopRow(s, box)));
+    if (group === cart) continue;
+    const sweep = bought;
     const clr = el(`<button class="btn ghost">Clear bought${sweep.length !== done.length ? ' (keeps the ones they didn\'t have)' : ''}</button>`);
     clr.onclick = async () => {
       if (!sweep.length) return toast(`Nothing to clear — those are all things they didn't have`);
@@ -6707,7 +6905,7 @@ function paintShopping(box, flashId = '') {
       for (const s of sweep) { s.deleted = true; await saveShopping(s); }
       paintShopping(box);
     };
-    box.appendChild(clr);
+    fold.appendChild(clr);
   }
 
   const suggestions=el('<details class="recipe-extras"><summary>Suggestions from your kitchen</summary><div></div></details>');
@@ -6935,7 +7133,7 @@ function viewSet(app) {
   const h = S.household;
   const hc = el(`<div class="card">
     <label><span class="lbl">People eating</span><input type="number" id="pp" value="${h.people}" min="1"></label>
-    <label><span class="lbl">Allergies — never suggested, ever</span><input id="al" value="${esc((h.allergies||[]).join(', '))}" placeholder="peanuts, shellfish"></label>
+    <label><span class="lbl">Allergies · pauses recipe suggestions</span><input id="al" value="${esc((h.allergies||[]).join(', '))}" placeholder="peanuts, shellfish"></label>
     <label><span class="lbl">Won't eat</span><input id="dl" value="${esc((h.dislikes||[]).join(', '))}" placeholder="mushrooms, olives"></label>
     <label><span class="lbl">Always in the house — never counted as missing</span><textarea id="st" rows="3">${esc((h.staples||[]).join(', '))}</textarea></label>
     <label><span class="lbl">Weeknight reality</span><select id="cs">
@@ -7065,16 +7263,17 @@ function viewSet(app) {
     const file = picker.files && picker.files[0];
     if (!file) return;
     try {
-      const n = await applyBackup(await readBackup(file));
+      const candidate = await readBackup(file);
+      if (candidate.seed) throw new Error('Choose a household backup.');
+      const n = await applyBackup(candidate);
       toast(`Restored — ${n} item${n === 1 ? '' : 's'} back`);
       render();
-    } catch (e) { toast("That file isn't a Stocked backup"); }
+    } catch (e) { toast(e.message || 'Could not restore that file.'); }
     picker.value = '';
   };
   app.appendChild(imp);
   app.appendChild(picker);
-  app.appendChild(el(`<div class="note" style="margin:8px 0 0">Takes either file above. Merges by
-    item, so restoring never wipes something newer you've added since.</div>`));
+  app.appendChild(el(`<div class="note" style="margin:8px 0 0">Restore only into an empty kitchen. To keep this one intact, use a fresh browser profile.</div>`));
 }
 
 /* ---------------- backup ----------------
@@ -7096,7 +7295,7 @@ const BACKUP_STORES = ['items', 'catalog', 'shopping', 'plan', 'saved', 'log'];
 /* aiCandidates is a cache of model names, not user data — and a stale one
    restored on another phone months later would point the fallback at models
    that no longer exist. It rebuilds itself on the next key check. */
-const CFG_SECRETS = ['geminiKey', 'openaiKey', 'supaKey', 'supaUrl', 'vapidPublic', '_syncq', 'aiCandidates'];
+const CFG_SECRETS = ['geminiKey', 'openaiKey', 'supaKey', 'supaUrl', 'vapidPublic', 'householdCode', '_syncq', 'aiCandidates'];
 
 async function backupData() {
   const rows = await Promise.all(BACKUP_STORES.map(s => DB.all(s)));
@@ -7122,18 +7321,40 @@ async function readBackup(file) {
   throw new Error('not a backup');
 }
 
-/* Merge by id, so a restore never clobbers something newer on this device.
-   Keys already on THIS phone win over the (blank) ones in the file. */
+/* Only built-in catalog seeds merge. A household backup needs an empty local kitchen. */
 async function applyBackup(data) {
   if (!data || typeof data !== 'object') throw new Error('not a backup');
   if (!BACKUP_STORES.some(s => Array.isArray(data[s])) && !data.household) throw new Error('not a backup');
 
+  for (const key of BACKUP_STORES) {
+    const rows = data[key];
+    if (rows === undefined && (data.seed || data.v !== 2)) continue;
+    if (!Array.isArray(rows) || rows.some(r => !r || typeof r.id !== 'string' || !r.id) ||
+        new Set(rows.map(r => r.id)).size !== rows.length) throw new Error('Invalid backup section: ' + key);
+  }
+  if (!data.seed) {
+    const h = data.household;
+    if (![1,2].includes(data.v) || !Array.isArray(h?.members) || !h.members.length ||
+        !Array.isArray(h.locations) || !h.locations.length ||
+        h.members.some(m => typeof m?.name !== 'string') ||
+        h.locations.some(l => !l?.id || typeof l.name !== 'string')) throw new Error('Invalid household backup.');
+    const incoming = {...data.cfg};
+    CFG_SECRETS.forEach(key => delete incoming[key]);
+    const cfg = {...incoming,...S.cfg,id:'cfg'};
+    const groups = Object.fromEntries(BACKUP_STORES.map(k => [k, data[k] || []]));
+    await DB.restoreEmpty(groups, {...h,id:'household'}, cfg);
+    S.cfg = cfg;
+  } else await importCatalogSeed(data);
+  return reloadHouseholdRecords();
+}
+
+async function importCatalogSeed(data) {
   /* A seed carries its own store ids. If this household already shops at a
      shop by the same name, every seed record has to be re-pointed at the
      REAL one — otherwise a year of Costco history lands on a second, empty
      "Costco" the user never made, and their own tab still looks untouched. */
   let remap = null;
-  if (data.seed && data.household) {
+  if (data.household) {
     const local = await DB.get('meta', 'household');
     const byName = new Map((local?.stores || []).map(s => [norm(s.name), s.id]));
     remap = new Map();
@@ -7155,7 +7376,7 @@ async function applyBackup(data) {
       /* Seeding history is additive by nature: "I've also bought this at
          Greens" must not erase "and 12 times at Costco". Straight put() is
          still right for a real restore, where the file IS the truth. */
-      if (data.seed && s === 'catalog') {
+      if (s === 'catalog') {
         const prev = await DB.get('catalog', rec.id);
         if (prev && !prev.deleted) rec = {
           ...prev, ...rec,
@@ -7178,16 +7399,14 @@ async function applyBackup(data) {
        (no shelves, no members) that exists only to carry the shop names;
        writing it as-is on a fresh phone yields a household with nowhere to
        put food, which breaks every "which shelf?" sheet in the app. */
-    if (data.seed) {
-      const base = local || S.household;
-      const have = new Set((base?.stores || []).map(s => norm(s.name)));
-      const add = (data.household.stores || []).filter(s => !have.has(norm(s.name)));
-      if (base) await DB.put('meta', { ...base, id: 'household', stores: [...(base.stores || []), ...add] });
-    } else {
-      await DB.put('meta', { id: 'household', ...data.household });
-    }
+    const base = local || S.household;
+    const have = new Set((base?.stores || []).map(s => norm(s.name)));
+    const add = (data.household.stores || []).filter(s => !have.has(norm(s.name)));
+    if (base) await DB.put('meta', { ...base, id: 'household', stores: [...(base.stores || []), ...add] });
   }
-  if (data.cfg) { S.cfg = { ...data.cfg, ...S.cfg }; await saveCfg(); }
+}
+
+async function reloadHouseholdRecords() {
   const [items, catalog, shopping, plan, saved, household] = await Promise.all([
     DB.all('items'), DB.all('catalog'), DB.all('shopping'), DB.all('plan'), DB.all('saved'),
     DB.get('meta', 'household')]);
@@ -7242,16 +7461,19 @@ async function snapshotHTML() {
   return at < 0 ? src + tag : src.slice(0, at) + tag + '\n' + src.slice(at);
 }
 
-/* Opening a snapshot: if this copy is empty it just becomes your app. If it
-   already has data, never clobber silently — offer it. */
+/* A snapshot never overwrites an existing kitchen. */
 async function loadSnapshotSeed() {
   const node = document.getElementById('shelflife-restore');
   if (!node) return;
   let data; try { data = JSON.parse(node.textContent); } catch (e) { return; }
   const n = (data.items || []).length;
-  if (!S.household) { await applyBackup(data); render(); toast(`Backup opened — ${n} items`); return; }
-  toast(`This file holds a backup of ${n} items — tap to load it`,
-    async () => { await applyBackup(data); render(); });
+  if (S.household || data.seed) return toast('Open this backup in a fresh browser profile.');
+  try {
+    await applyBackup(data);
+    document.getElementById('welcomeOverlay')?.remove();
+    render(); toast(`Backup opened — ${n} items`);
+  } catch (e) { toast(e.message); }
+
 }
 
 /* ---------------- setup wizard ----------------
@@ -7260,17 +7482,19 @@ async function loadSnapshotSeed() {
 function viewSetup(app) {
   app.appendChild(el(`<div class="eyebrow">First run</div>
     <h1 style="margin:8px 0 6px;font-size:24px">Set up Stocked</h1>
-    <p class="note" style="margin:0 0 22px">Two minutes. All of it editable later.</p>`));
+    <p class="note" style="margin:0 0 22px">Start with a fridge, freezer and pantry. You can change everything later.</p>`));
   const f = el(`<div>
+    <label><span class="lbl">Storage</span><select id="layout"><option value="one">Fridge, freezer and pantry</option><option value="two">Main floor and basement · six places</option></select></label>
+    <details class="recipe-extras"><summary>Household & cooking preferences</summary>
     <label><span class="lbl">Who lives here — first names</span><input id="mem" placeholder="Alex, Sam, Mia, Theo"></label>
     <label><span class="lbl">People eating</span><input type="number" id="pp" value="4" min="1"></label>
-    <label><span class="lbl">Allergies — hard no, never suggested</span><input id="al" placeholder="peanuts"></label>
+    <label><span class="lbl">Allergies · pauses recipe suggestions</span><input id="al" placeholder="peanuts"></label>
     <label><span class="lbl">Won't eat</span><input id="dl" placeholder="mushrooms, olives"></label>
-    <label><span class="lbl">Always in the house</span><textarea id="st" rows="3">salt, pepper, cooking oil, olive oil, butter, flour, sugar, garlic, onions, soy sauce, vinegar, rice</textarea>
+    <label><span class="lbl">Always in the house</span><textarea id="st" rows="3" placeholder="Optional staples, like salt"></textarea>
       <span class="note">Recipes never count these as missing. Otherwise every suggestion says "missing 1 ingredient: salt".</span></label>
     <label><span class="lbl">Weeknight reality</span><select id="cs">
       <option>I actually cook</option><option>20 minutes and exhausted</option><option>Depends on the night</option></select></label>
-    <button class="btn cold" data-a="go">Open the doors</button>
+    </details><button class="btn cold" data-a="go">Open my kitchen</button>
   </div>`);
   f.querySelector('[data-a=go]').onclick = async () => {
     const csv = s => s.split(',').map(x => x.trim()).filter(Boolean);
@@ -7288,12 +7512,30 @@ function viewSetup(app) {
         { id: 'pantry', name: 'Pantry', kind: 'pantry' },
       ],
     };
+    if (f.querySelector('#layout').value === 'two') {
+      const lower = S.household.locations.map(l => ({...l, id:'lower-'+l.id, name:'Basement '+l.name.toLowerCase()}));
+      S.household.locations.push(...lower);
+    }
     await saveHousehold();
     S.who = S.household.members[0];
     S.view = 'home';
     render();
   };
   app.appendChild(f);
+  const restore = el('<button class="btn ghost">Restore a backup</button>');
+  const file = el('<input type="file" class="hide" accept=".json,.html">');
+  restore.onclick = () => file.click();
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try {
+      const data = await readBackup(file.files[0]);
+      if (data.seed) throw new Error('Choose a household backup.');
+      await applyBackup(data);
+      render();
+    } catch (e) { toast(e.message); }
+    file.value = '';
+  };
+  app.append(restore,file);
 }
 
 /* ---------------- who's using this ----------------
@@ -7351,7 +7593,8 @@ function addFoodChooser() {
 
 function viewHome(app) {
   const live = S.items.filter(i => !i.deleted);
-  const soon = live.filter(i => freshness(i).left <= 3).sort((a, b) => a.expires - b.expires);
+  const past = live.filter(i => freshness(i).left < 0);
+  const soon = live.filter(i => freshness(i).left >= 0 && freshness(i).left <= 3).sort((a, b) => a.expires - b.expires);
   const low = live.filter(runningLow).slice(0, 6);
   const recipes = localRecipeFeed();
   const hero = recipes.find(r => r.rescues?.length) || recipes.find(r => !r.availability.missing.length) || recipes[0];
@@ -7363,7 +7606,7 @@ function viewHome(app) {
   app.appendChild(el(`<div class="greet">
     <div class="today-date">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
     <div class="hi">${greet}${named ? ', ' + esc(first) : ''}.</div>
-    <div class="dt">${!live.length ? 'A little less waste. A little more dinner.' : soon.length ? `${soon.length} food${soon.length === 1 ? '' : 's'} to check. Let’s start there.` : 'Your kitchen, a little more together.'}</div>
+    <div class="dt">${!live.length ? 'Start with what you have.' : `${live.length} foods · ${topLocations().length} places`}</div>
   </div>`));
 
   if (!live.length) {
@@ -7371,18 +7614,28 @@ function viewHome(app) {
     intro.querySelector('button').onclick = addFoodChooser; app.appendChild(intro);
   }
 
+  if (live.length) {
+    const finder = el(`<button class="quick-find">${icon('search',19)}Find food across your kitchen</button>`);
+    finder.onclick = () => { S.view='search'; render(); };
+    app.appendChild(finder);
+  }
+  if (past.length) {
+    const check = el(`<button class="past-review">${icon('clock',18)}<span>${past.length === 1 ? esc(past[0].name) + ' · Past date' : past.length + ' past date'} · Review</span>${icon('chevron',16)}</button>`);
+    check.onclick = () => { S.view='soon'; render(); };
+    app.appendChild(check);
+  }
   if (soon.length) {
     const sec = el(`<section class="section today-attention"><div class="section-head"><h2>Use first</h2><button class="more">Review ${soon.length}${icon('chevron',14)}</button></div><div class="attention-list"></div></section>`);
     soon.slice(0,3).forEach(it => {
       const d = freshness(it).left;
       const label = d < 0 ? 'Past date · check' : d === 0 ? 'Date is today' : d === 1 ? 'Date is tomorrow' : `${d} days left`;
-      const row = el(`<button class="attention-row"><span class="thumb">${it.image ? photoLayers(it.image) : icon('box',22)}</span><span class="attention-copy"><b>${esc(it.name)}</b><small><span class="attention-status ${d < 0 ? 'past' : ''}">${label}${it.dateConfirmed ? '' : ' · estimated'}</span> · ${esc(locName(it.loc))}</small></span>${icon('chevron',17)}</button>`);
+      const row = el(`<button class="attention-row"><span class="thumb">${it.image ? photoLayers(it.image) : esc(foodEmoji(it.name,it.cat) || '') || icon('box',22)}</span><span class="attention-copy"><b>${esc(it.name)}</b><small><span class="attention-status ${d < 0 ? 'past' : ''}">${label}${it.dateConfirmed ? '' : ' · estimated'}</span> · ${esc(locationPath(it.loc))}</small></span>${icon('chevron',17)}</button>`);
       row.onclick = () => itemSheet(it); sec.querySelector('.attention-list').appendChild(row);
     });
     sec.querySelector('.more').onclick = () => { S.view='soon'; render(); }; app.appendChild(sec);
   }
 
-  if (hero) {
+  if (hero && live.length) {
     const a = hero.availability;
     const urgent = hero.rescues?.length;
     const decision = el(`<section class="home-decision">
@@ -7390,7 +7643,7 @@ function viewHome(app) {
       <div class="home-decision-copy">
         <div class="home-kicker">${urgent ? 'Use it up · tonight' : !live.length ? 'A little dinner inspiration' : 'Dinner from your kitchen'}</div>
         <h1>${esc(hero.name)}</h1>
-        <p>${hero.minutes} min · ${!a.missing.length ? 'All ingredients at home' : `${a.haveCount}/${a.totalCount} ingredients at home`}${urgent ? `<br>Uses ${esc(hero.rescues.join(' + '))}` : ''}</p>
+        <p>${hero.minutes} min · ${a.haveCount}/${a.totalCount} ingredients matched${urgent ? `<br>Uses ${esc(hero.rescues.join(' + '))}` : ''}</p>
         <div class="home-decision-actions">
           <button class="btn cold" data-a="primary">View recipe ${icon('chevron',16)}</button>
         </div>
@@ -7400,7 +7653,7 @@ function viewHome(app) {
     app.appendChild(decision);
   }
 
-  const alternates = recipes.filter(r => r.id !== hero?.id).slice(0, 3);
+  const alternates = live.length ? recipes.filter(r => r.id !== hero?.id).slice(0, 3) : [];
   if (alternates.length) {
     const sec = el(`<div class="section"><div class="section-head"><h2>Something else?</h2><button class="more">Explore Cook</button></div><div class="home-recipe-row"></div></div>`);
     const row = sec.querySelector('.home-recipe-row');
@@ -7442,11 +7695,12 @@ function viewHome(app) {
 /* ---------------- view: PANTRY (what's in the house) ---------------- */
 /* Reconciliation is not consumption. Unknown disappearances must never inflate
    meals eaten, waste or rescue statistics. Unreviewed items stay untouched. */
-function kitchenCheck() {
+function kitchenCheck(filter) {
+  const shortlist = filter instanceof Set ? filter : null;
   const dlg = document.getElementById('dlg');
   const choices = new Map();
   let loc = 'all', q = '', busy = false;
-  dlg.innerHTML = `<div class="eyebrow">A little reset</div><h1>What’s still here?</h1>
+  dlg.innerHTML = `<div class="eyebrow">${shortlist ? 'On your shopping list' : 'Kitchen check'}</div><h1>What’s still here?</h1>
     <p class="note">Look at one shelf. Mark only what you checked. “Gone” removes the whole entry, not one serving. Dates stay unchanged; this is not a food-safety check.</p>
     <div class="check-filters"><label><span class="lbl">Where</span><select id="check-loc"><option value="all">All places</option>${locOptions()}</select></label><label><span class="lbl">Find food</span><input id="check-search" placeholder="Milk, apples…" type="search"></label></div>
     <div id="check-list"></div><p id="check-count" class="note" role="status"></p>
@@ -7458,10 +7712,10 @@ function kitchenCheck() {
   };
   const paint = () => {
     const box = dlg.querySelector('#check-list'); box.innerHTML = '';
-    const items = S.items.filter(i => !i.deleted && (loc === 'all' || i.loc === loc) && (!q || fuzzyHit(q, i.name)));
+    const items = S.items.filter(i => !i.deleted && (!shortlist || shortlist.has(i.id)) && (loc === 'all' || locFamily(loc).includes(i.loc)) && (!q || fuzzyHit(q, i.name)));
     if (!items.length) box.appendChild(el('<p class="note">No foods here to check. Try another place, or add your first groceries.</p>'));
     items.slice(0,80).forEach(it => {
-      const row = el(`<div class="check-food"><div class="check-food-name"><span>${foodEmoji(it.name,it.cat) || '•'}</span><div><b>${esc(it.name)}</b><small>${esc(locName(it.loc))} · ${esc(it.mode === 'level' ? LEVELS[it.level] || 'unknown level' : String(it.qty || 0) + (it.mode === 'pack' ? ' packs' : ' items'))}</small></div></div><div class="check-options"><button data-a="here" aria-pressed="${choices.get(it.id)?.action === 'here'}">Still here</button><button data-a="gone" aria-pressed="${choices.get(it.id)?.action === 'gone'}">Gone</button></div></div>`);
+      const row = el(`<div class="check-food"><div class="check-food-name"><span>${foodEmoji(it.name,it.cat) || '•'}</span><div><b>${esc(it.name)}</b><small>${esc(locationPath(it.loc))} · ${esc(it.mode === 'level' ? LEVELS[it.level] || 'unknown level' : String(it.qty || 0) + (it.mode === 'pack' ? ' packs' : ' items'))}</small></div></div><div class="check-options"><button data-a="here" aria-pressed="${choices.get(it.id)?.action === 'here'}">Still here</button><button data-a="gone" aria-pressed="${choices.get(it.id)?.action === 'gone'}">Gone</button></div></div>`);
       row.querySelectorAll('button').forEach(b => b.onclick = () => {
         if (busy) return;
         if (choices.get(it.id)?.action === b.dataset.a) choices.delete(it.id);
@@ -7745,6 +7999,7 @@ function zoneDetail(app, loc, z) {
   app.appendChild(el(`<div class="sect"><h3>${esc(z.name)}</h3><span class="n">${mine.length} item${mine.length === 1 ? '' : 's'}</span></div>`));
 
   if (!z.photo) {
+    mine.forEach(it => app.appendChild(itemRow(it)));
     const b = el(`<button class="btn cold">${icon('camera')}Photograph this ${esc(z.name.toLowerCase())}</button>`);
     b.onclick = () => pickZonePhoto(z);
     app.appendChild(el(`<div class="card note" style="padding:14px">Open it, take one photo straight on,
@@ -8266,7 +8521,7 @@ function viewProfile(app) {
 const WELCOME = [
   { art: '🥗', title: 'Welcome to Stocked', sub: 'Your kitchen, organized. Know what you have, what’s expiring, and what to cook — so food stops getting wasted.' },
   { art: '📷', title: 'Add food in seconds', sub: 'Scan a barcode or a whole receipt, snap a photo of a shelf, or type it in. No long forms.' },
-  { art: '⏰', title: 'Never waste food again', sub: 'Stocked estimates the expiry date for you and shows what to eat first — right on the Pantry screen.' },
+  { art: '⏰', title: 'See what needs attention', sub: 'Check upcoming dates on Today. Estimates are labeled so you know when to look at the package.' },
   { art: '🍴', title: 'Cook & plan, effortlessly', sub: 'Get recipes from what you already have, then plan the week and send missing items to your shopping list in a tap.' },
 ];
 function welcomeCarousel(onDone) {
@@ -8335,6 +8590,7 @@ function render() {
   quickAdd.classList.toggle('hide', !S.household);
   quickAdd.onclick = addFoodChooser;
   app.dataset.view = S.view;
+  if (DB.temporary()) app.appendChild(el('<p class="past-review">Temporary storage · Export a backup before closing this tab.</p>'));
   if (!S.household) {
     nav.classList.add('hide'); search.classList.add('hide'); profile.classList.add('hide');
     viewSetup(app);

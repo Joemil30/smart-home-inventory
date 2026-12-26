@@ -48,7 +48,7 @@ const save = () => fs.writeFileSync(path.join(dir,'observations.json'),JSON.stri
     await snap('welcome');
     for(let n=0;n<4;n++)await click('#wcNext');
     await snap('setup',true);
-    await p.fill('#mem','Alex, Sam, Kai, Morgan');
+    await click('#app details summary');await p.fill('#mem','Alex, Sam, Kai, Morgan');
     await click('#app [data-a=go]');
     await p.waitForSelector('#quickAddBtn');
     await snap('empty',true);
@@ -114,13 +114,14 @@ const save = () => fs.writeFileSync(path.join(dir,'observations.json'),JSON.stri
     for(let n=0;n<3;n++)await click('#dlg [data-a=next]');
     await snap('deduct');
     report.trials.deduct=await p.locator('#dlg input:checked').count();
+    await p.locator('#dlg input[type=checkbox]').first().check();
     await click('#dlg [data-a=go]');await p.waitForFunction(()=>!document.querySelector('#dlg').open);
     report.trials.afterCooking=await p.evaluate(()=>S.items.filter(i=>i.deleted).map(i=>[i.name,i.loc]));
     report.trials.spinachLevels=await p.evaluate(()=>S.items.filter(i=>i.name==='Spinach').map(i=>i.level));
     await p.getByRole('button',{name:'UNDO',exact:true}).click();await p.waitForFunction(()=>S.items.every(i=>!i.deleted));
     await tab(3);await snap('shop',true);
     await click('.seg button:last-child');await snap('aisles');await click('.seg button:first-child');
-    await click('.srow .cbx');await snap('purchase');await click('#dlg [data-a=c]');
+    await click('.srow .cbx');await click('[data-a=review-cart]');await snap('purchase');await click('#dlg [data-a=c]');
     await click('#profileBtn');await snap('profile');
     await click('[data-a=settings]');await snap('settings',true);
     for(const v of ['inv','soon','calendar','plan','insights','scan']){await view(v);await snap(v)}
