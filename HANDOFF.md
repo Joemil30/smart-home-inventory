@@ -6,7 +6,7 @@
 
 **Restart update** · The owner clarified that Stocked has never been used for real household tracking. Begin with [the product investigation, evidence and proposed roadmap](docs/RESTART.md). Desktop and phone data recovery is no longer a prerequisite. Neither installed copy has been inspected or modified. Keep both intact and follow [recovery](notes/05%20Backup%20and%20Restore.md) before any data changes. v63 restore can overwrite newer data.
 
-**Next decision** · Interview the owner about the first household task and compare the two correction prototypes before changing the app. The 49-screen walkthrough found contradictory stock counts, a missing drawer, an inverted photo action, unsafe allergy/date assumptions, and ambiguous cooking deductions. No production change, design, pilot or rollout has been approved by this investigation.
+**Next decision** · [Round 1](docs/HOUSEHOLD_DIRECTION.md#discovery-findings--round-1) identified forgotten food and duplicate buying as immediate problems. Explore an unlogged last package in a real household story before choosing an update routine. The 49-screen walkthrough found contradictory stock counts, a missing drawer, an inverted photo action, unsafe allergy/date assumptions, and ambiguous cooking deductions. No production change, design, pilot or rollout has been approved by this investigation.
 
 ### Completed verification
 

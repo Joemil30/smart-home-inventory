@@ -9,6 +9,8 @@ Read both original briefs in full at the start of work and after any context res
 
 These are private, verbatim reference copies. Keep them out of Git, deployments and shared artifacts. Other checkouts may lack them. Preserve the originals and record subsequent decisions separately.
 
+Read `private-context/03-stocked-interviews.md` when available for subsequent interview notes. Keep personal context there and use only general product implications in shared documents.
+
 Then read the [current handoff](HANDOFF.md) and [household direction](docs/HOUSEHOLD_DIRECTION.md). Treat dated claims in older notes, launch plans and previous permissions as history. Verify the current branch, release and task before editing.
 
 ## Standing decisions

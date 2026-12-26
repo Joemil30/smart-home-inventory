@@ -2,6 +2,14 @@
 
 Keep food findable and prevent unnecessary purchases or waste even after missed updates. The test of usefulness is whether maintaining a trustworthy kitchen costs the household less effort than checking shelves themselves. See the [handoff](../HANDOFF.md) for verified capabilities and blockers.
 
+## Discovery findings · Round 1
+
+The reported problems are forgotten food, missed dates, duplicate purchases and the effort of deciding what to buy and cook. The goal is to reduce mental effort even if nobody opens the app when something is used. Aim for optional precise cooking guidance without requiring every cook to measure or log ingredients. No household routine has been validated.
+
+**Hypothesis to test.** Separate a finished package from a household stockout. Show last known counts by location and their evidence, preserve uncertainty and let people check just the few items relevant to the next shopping or cooking decision. A forgotten update cannot be inferred with certainty from elapsed time or a purchase. A correction alone cannot distinguish eating, moving and waste. Keep printed date capture optional and distinct from freshness estimates.
+
+Compare the cost of an immediate signal with a short check before shopping, including the fallback when nobody is home. Count avoided duplicate purchases alongside false reassurance that causes missed purchases. Record how often a check was requested, completed or ignored. No automation method or interface has been chosen.
+
 ## Proposed household pilot
 
 No real household trial has taken place. The [restart review](RESTART.md) describes the two proposed interactions and the defects to address before a trial.
