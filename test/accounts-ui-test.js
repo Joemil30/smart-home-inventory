@@ -97,6 +97,14 @@ const mock=`(() => {
     await page.evaluate(()=>{__mock.fail='signout'});await page.getByRole('button',{name:'Sign out on this device'}).click();await page.getByRole('alert').waitFor();
     assert.equal(await page.getByRole('heading',{name:'Our kitchen'}).isVisible(),true);console.log('PASS failed signout does not claim success');
     await page.evaluate(()=>{__mock.fail=''});await page.getByRole('button',{name:'Sign out on this device'}).click();await page.getByRole('tab',{name:'Sign in',exact:true}).waitFor();
+    await page.goto(base+'/account.html?open=shared');
+    await page.getByLabel('Email address').fill('alex@example.test');await page.getByLabel('Password',{exact:true}).fill('test password');
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.getByRole('heading',{name:'No shared kitchen found'}).waitFor();
+    assert.equal(await page.locator('#home-create').count(),0);
+    await page.evaluate(()=>{__mock.home={id:'home-a',name:'Other tab home',role:'owner',members:[]};document.dispatchEvent(new Event('visibilitychange'));});
+    await page.getByRole('heading',{name:'Other tab home'}).waitFor();
+    console.log('PASS sign-in without membership never asks for duplicate setup and detects a home joined elsewhere');
     await page.goto(base+'/account.html?fixture=invite#invite='+'b'.repeat(64));await page.getByText('An invitation is ready.',{exact:false}).waitFor();assert.equal(new URL(page.url()).hash,'');
     await page.getByLabel('Email address').fill('alex@example.test');await page.getByLabel('Password',{exact:true}).fill('test password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.getByRole('heading',{name:'Who’s in your kitchen?'}).waitFor();

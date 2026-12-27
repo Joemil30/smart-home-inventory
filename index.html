@@ -912,6 +912,9 @@ dialog::backdrop{background:var(--shelf)}
 /* ---- onboarding welcome carousel ---- */
 .wc-wrap{position:fixed;inset:0;z-index:80;background:var(--void);display:flex;flex-direction:column;
   padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 24px)}
+.wc-wrap{overflow-y:auto}
+.family-entry{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:10px 0 0;min-height:46px;flex-shrink:0}
+.family-return{margin:6px 0 24px;border-bottom:1px solid var(--rime);padding-bottom:12px}
 .wc-skip{align-self:flex-end;color:var(--vapor);font-size:14px;font-weight:600;padding:6px}
 .wc-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px}
 .wc-art{width:150px;height:150px;border-radius:36px;background:linear-gradient(160deg,var(--cold-soft),var(--shelf));
@@ -6012,7 +6015,7 @@ function renderSyncCard(sc) {
     return;
   }
   if (!SYNC.configured()) {
-    sc.innerHTML = `<h3>On this device for now</h3><p class="note">This kitchen saves on your device. To join the family trial, open your invitation in this browser.</p><a class="btn ghost" href="guide.html">Read the family starter guide</a>`;
+    sc.innerHTML = `<h3>On this device for now</h3><p class="note">This kitchen saves on your device. Open your invitation here to join a household.</p>${sharedEntry()}<a class="btn ghost" href="guide.html">Read the family starter guide</a>`;
     return;
   }
   const c = S.cfg;
@@ -7632,8 +7635,15 @@ async function loadSnapshotSeed() {
 /* ---------------- setup wizard ----------------
    These questions belong in the product, not in a chat window.
    Persistent, editable, and the answers actually get used. */
+// A Home Screen install can have fresh storage even if Safari is signed in.
+function sharedEntry() {
+  return window.CloudKitchen && !CloudKitchen.active && /^https?:$/.test(location.protocol)
+    && !document.getElementById('shelflife-restore')
+    ? '<a class="btn ghost family-entry" href="account.html?open=shared">Open my shared kitchen</a>' : '';
+}
 function viewSetup(app) {
-  app.appendChild(el(`<div class="eyebrow">First run</div>
+  if (sharedEntry()) app.appendChild(el(`<div class="family-return"><strong>Already use Stocked?</strong>${sharedEntry()}<p class="note">Sign in here too if you set up your household in Safari.</p></div>`));
+  app.appendChild(el(`<div class="eyebrow">${sharedEntry()?'New on this device':'First run'}</div>
     <h1 style="margin:8px 0 6px;font-size:24px">Set up Stocked</h1>
     <p class="note" style="margin:0 0 22px">Start with a fridge, freezer and pantry. You can change everything later.</p>`));
   const f = el(`<div>
@@ -8637,6 +8647,7 @@ function viewProfile(app) {
     <div class="pname">${esc(name)}</div>
     <div class="psub">${live.length} item${live.length === 1 ? '' : 's'} · ${ppl} in the household</div></div>`));
 
+  if (sharedEntry()) app.appendChild(el(sharedEntry()));
   app.appendChild(el(`<div class="pgroup-label">Add & organize</div>`));
   const g1 = el(`<div class="plist">
     <button class="prow" data-a="receipt"><span class="pic">${icon('receipt',20)}</span><span class="pt"><div class="ptt">Scan a receipt</div><div class="pss">Add a whole shopping trip at once</div></span><span class="parr">›</span></button>
@@ -8686,7 +8697,7 @@ function welcomeCarousel(onDone) {
       <div class="wc-art"></div><div class="wc-title"></div><div class="wc-sub"></div>
     </div>
     <div class="wc-dots">${WELCOME.map(() => '<i></i>').join('')}</div>
-    <button class="btn cold" id="wcNext">Next</button></div>`);
+    <button class="btn cold" id="wcNext">Next</button>${sharedEntry()}</div>`);
   const paint = () => {
     ov.querySelector('.wc-art').textContent = WELCOME[i].art;
     ov.querySelector('.wc-title').textContent = WELCOME[i].title;

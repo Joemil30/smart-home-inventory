@@ -1,9 +1,9 @@
 /* Opt-in public-site smoke test. Creates ONLY disposable browser-local records. */
-if(process.env.STOCKED_LIVE_SMOKE!=='1') { console.log('Set STOCKED_LIVE_SMOKE=1 to verify the public v64 release.');process.exit(0); }
+if(process.env.STOCKED_LIVE_SMOKE!=='1') { console.log('Set STOCKED_LIVE_SMOKE=1 to verify the public v65 release.');process.exit(0); }
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const ROOT=path.resolve(__dirname,'..'),base='https://joemil30.github.io/smart-home-inventory/';
-const out=process.env.STOCKED_SCREENSHOTS || path.resolve(ROOT,'../../outputs/stocked-v64');
+const out=process.env.STOCKED_SCREENSHOTS || path.resolve(ROOT,'../../outputs/stocked-v65');
 (async()=>{let browser;const checks=[];const pass=s=>{checks.push(s);console.log('PASS '+s);};try{
   for(const file of ['index.html','sw.js','guide.html','assets/household.css','cloud-config.js','assets/accounts.js','assets/cloud-kitchen.js','account.html']){
     const response=await fetch(base+file+'?release-check='+Date.now());assert.equal(response.status,200,file);
@@ -15,6 +15,13 @@ const out=process.env.STOCKED_SCREENSHOTS || path.resolve(ROOT,'../../outputs/st
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base);await page.waitForFunction(()=>typeof kitchenCheck==='function'&&typeof DB!=='undefined');
   assert.equal(await page.evaluate(()=>window.STOCKED_CLOUD_CONFIG.enabled),false);
+  await page.locator('#welcomeOverlay .family-entry').waitFor();
+  await page.locator('#welcomeOverlay .wc-skip').click();
+  await page.locator('#app .family-entry').click();
+  await page.getByRole('heading',{name:'Open my shared kitchen'}).waitFor();
+  assert.equal(await page.locator('#home-create,[data-mode=signup]').count(),0);
+  await page.goto(base);await page.waitForFunction(()=>typeof kitchenCheck==='function'&&typeof DB!=='undefined');
+  pass('Returning member can sign in from a fresh install without creating a kitchen');
   await page.evaluate(async()=>{
     welcomed=true;document.getElementById('welcomeOverlay')?.remove();
     S.household={id:'household',locations:[{id:'fridge',name:'Fridge',kind:'fridge'},{id:'pantry',name:'Pantry',kind:'pantry'}],members:[{name:'Demo'}],staples:[],allergies:[],dislikes:[],people:2,stores:[]};
@@ -37,7 +44,7 @@ const out=process.env.STOCKED_SCREENSHOTS || path.resolve(ROOT,'../../outputs/st
   await page.getByRole('button',{name:'UNDO',exact:true}).click();await page.waitForFunction(()=>!S.items.find(i=>i.name==='Spinach').deleted);
   pass('Published kitchen check removes and restores the selected food');
   await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();await page.waitForFunction(()=>S.items?.length===3);
-  assert.ok(await page.evaluate(async()=>(await caches.keys()).includes('stocked-v64')));pass('Refresh preserves groceries; installed cache is v64');
+  assert.ok(await page.evaluate(async()=>(await caches.keys()).includes('stocked-v65')));pass('Refresh preserves groceries; installed cache is v65');
   await context.setOffline(true);await page.reload();await page.waitForFunction(()=>S.items?.length===3);
   await page.evaluate(()=>{S.view='cat';render();});assert.equal(await page.locator('#catlist .item').count(),3);
   await page.goto(base+'guide.html');assert.match(await page.locator('h1').innerText(),/less waste/);
@@ -48,5 +55,5 @@ const out=process.env.STOCKED_SCREENSHOTS || path.resolve(ROOT,'../../outputs/st
   await page.goto(base+'account.html');await page.getByRole('tab',{name:'Sign in'}).waitFor();
   pass('Family pilot opens and persists in an opted-in browser');
   assert.deepEqual(errors,[]);pass('No uncaught browser errors');
-  fs.writeFileSync(path.join(out,'live-verification.json'),JSON.stringify({version:'v64',verifiedAt:new Date().toISOString(),url:base,checks,limits:['Opt-in UI only in this smoke test','No real camera, AI provider, email-delivery or iOS install verification'],syntheticDataOnly:true},null,2));
+  fs.writeFileSync(path.join(out,'live-verification.json'),JSON.stringify({version:'v65',verifiedAt:new Date().toISOString(),url:base,checks,limits:['Opt-in UI only in this smoke test','No real camera, AI provider, email-delivery or iOS install verification'],syntheticDataOnly:true},null,2));
 }finally{await browser?.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

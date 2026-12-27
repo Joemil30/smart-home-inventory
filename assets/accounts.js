@@ -12,6 +12,7 @@
     node.className='notice'+(error?' error':''); node.setAttribute('role',error?'alert':'status'); node.textContent=message;
   };
   const callbackUrl = () => new URL('account.html',location.href).href.split(/[?#]/)[0];
+  const returning=()=>new URLSearchParams(location.search).get('open')==='shared' && !state.invite;
   const pendingKey = 'stocked-pending-invite';
   function pending(value) { try { value ? sessionStorage.setItem(pendingKey,value) : sessionStorage.removeItem(pendingKey); } catch (_) {} }
   function readInvite() {
@@ -113,7 +114,7 @@
   function renderAuth() {
     const mode=state.recovery?'password':state.mode;
     const signup=mode==='signup',reset=mode==='reset',password=mode==='password';
-    shell(`${!reset&&!password?`<div class="tabs" role="tablist" aria-label="Account action"><button role="tab" aria-selected="${!signup}" data-mode="signin">Sign in</button><button role="tab" aria-selected="${signup}" data-mode="signup">Create account</button></div>`:`<h2>${password?'Choose a new password.':'Let’s get you back in.'}</h2>`}
+    shell(`${!reset&&!password&&returning()?'<h2>Open my shared kitchen</h2><p class="note">Sign in with the same Stocked email you used on your other device. Your local kitchen stays separate.</p>':!reset&&!password?`<div class="tabs" role="tablist" aria-label="Account action"><button role="tab" aria-selected="${!signup}" data-mode="signin">Sign in</button><button role="tab" aria-selected="${signup}" data-mode="signup">Create account</button></div>`:`<h2>${password?'Choose a new password.':'Let’s get you back in.'}</h2>`}
       ${state.invite?'<p class="note">An invitation is ready. Sign in or verify your new account to review it.</p>':''}
       <form id="account-form"><fieldset>
       ${signup?field('displayName','Your name','text','autocomplete="name" maxlength="60"'):''}
@@ -174,7 +175,21 @@
     }
     const home=await rpc('stocked_account_home');
     if(epoch!==state.epoch || user!==state.user?.id)return;
-    state.home=home;home?renderHome():renderSetup();
+    state.home=home;
+    if(returning()){
+      if(!home){
+        shell(`<h2>No shared kitchen found</h2><p class="note">You’re signed in as <strong>${esc(state.user.email)}</strong>. Check the address you used on your other device or open your invitation here.</p><button id="refresh-home" class="primary">Check again</button><button id="signout" class="text-button">Sign out to switch accounts</button>`);
+        bindSignOut();root.querySelector('#refresh-home').onclick=()=>task(loadHome);
+        return;
+      }
+      try{
+        localStorage.setItem('stocked-family-pilot','yes');
+        if(localStorage.getItem('stocked-family-pilot')!=='yes')throw new Error();
+      }catch(_){
+        shell('<h2>Storage is unavailable.</h2><p class="note">Allow website storage and try again. No new kitchen was created.</p><button id="signout">Sign out</button>');bindSignOut();return;
+      }
+    }
+    home?renderHome():renderSetup();
   }
   function bindSignOut() { root.querySelector('#signout').onclick=()=>task(async()=>{
     const {error}=await state.client.auth.signOut({scope:'local'});if(error)throw error;
@@ -223,7 +238,7 @@
   async function boot() {
     if(!readInvite())try { state.invite=sessionStorage.getItem(pendingKey)||''; } catch (_) {}
     const config=window.STOCKED_CLOUD_CONFIG;
-    if(!configValid(config)) { shell('<h2>Still local. Still yours.</h2><p class="note">Cloud accounts are not enabled here. Open the family trial link or your invitation on this device.</p><a href="./">Return to Stocked</a>');return; }
+    if(!configValid(config)) { shell('<h2>Still local. Still yours.</h2><p class="note">Cloud accounts are not enabled here. Open an invitation here to join a household.</p><p><a href="account.html?open=shared">Open my shared kitchen</a></p><a href="./">Return to Stocked</a>');return; }
     if(!window.supabase?.createClient)throw new Error('Account service could not load.');
     const callbackError=new URLSearchParams(location.hash.slice(1)).get('error_description') || new URLSearchParams(location.search).get('error_description');
     state.client=window.supabase.createClient(config.supabaseUrl,config.publishableKey,{auth:{flowType:'pkce',storageKey:'stocked-account-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -236,12 +251,23 @@
     });
     let sessionResult;
     try { sessionResult=await state.client.auth.getSession(); }
-    finally { history.replaceState(null,'',location.pathname); }
+    finally { history.replaceState(null,'',location.pathname+(returning()?'?open=shared':'')); }
     const {data,error}=sessionResult;if(error)throw error;
     state.user=data?.session?.user||null;state.ready=true;
     if(state.user)await loadHome();else renderAuth();
     if(callbackError)status('That email link could not be used. Request a new verification or password reset email.',true);
   }
+  // Safari can restore an old setup page after another tab creates the home.
+  // Keep any unfinished setup or invitation untouched.
+  function refreshEmptyAccount() {
+    if(document.hidden||state.busy||!state.ready||!state.user||state.home||state.recovery||state.invite)return;
+    const form=root.querySelector('#home-create');
+    if(!form&&!root.querySelector('#refresh-home'))return;
+    if([...root.querySelectorAll('input')].some(i=>i.value!==i.defaultValue))return;
+    task(loadHome);
+  }
+  window.addEventListener('pageshow',event=>{if(event.persisted)refreshEmptyAccount();});
+  document.addEventListener('visibilitychange',refreshEmptyAccount);
   window.addEventListener('hashchange',()=>{
     if(!readInvite() || !state.ready || state.busy)return;
     if(state.home)status('You already belong to '+state.home.name+'. Leave that household before joining another. Your invitation is saved for this tab.');

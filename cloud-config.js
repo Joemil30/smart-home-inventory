@@ -4,6 +4,9 @@
 function stockedPilotEnabled() {
   if (typeof location === 'undefined') return false;
   const account = location.pathname.endsWith('/account.html');
+  // This route only offers returning members a sign-in. Remember it after
+  // the server confirms the account belongs to a household.
+  if (account && new URLSearchParams(location.search).get('open')==='shared') return true;
   const optedIn = account && (new URLSearchParams(location.search).get('pilot') === 'family'
     || /^#invite=[a-f0-9]{64}$/.test(location.hash));
   try {

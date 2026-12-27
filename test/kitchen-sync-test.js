@@ -8,7 +8,11 @@ const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const db=new PGlite();let chain=Promise.resolve(),loseNextWrite=false,checks=0;
 const eq=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;console.log('PASS '+label);};
 const rpcNames=new Set(['stocked_cloud_status','stocked_account_home','stocked_create_home','stocked_create_invite','stocked_join_home','stocked_remove_member','stocked_kitchen_read','stocked_kitchen_write','stocked_home_revision','stocked_list_backups']);
-const sdk=`window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:window.__testUser,email:'person@example.test',user_metadata:{display_name:'Alex'}}}}),onAuthStateChange:cb=>{window.__authEvent=cb;return {data:{subscription:{unsubscribe(){}}}}}},rpc:async(name,args)=>{try{const r=await fetch('/test-rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,args,user:window.__testUser})});return await r.json();}catch(e){return {error:{message:e.message}};}}})};`;
+const sdk=`window.supabase={createClient:()=>({auth:{
+  getSession:async()=>({data:{session:null}}),
+  signInWithPassword:async()=>({data:{session:{user:{id:window.__testUser,email:'person@example.test'}}}}),
+  mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal1',nextLevel:'aal1'}})},
+  getUser:async()=>({data:{user:{id:window.__testUser,email:'person@example.test',user_metadata:{display_name:'Alex'}}}}),onAuthStateChange:cb=>{window.__authEvent=cb;return {data:{subscription:{unsubscribe(){}}}}}},rpc:async(name,args)=>{try{const r=await fetch('/test-rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,args,user:window.__testUser})});return await r.json();}catch(e){return {error:{message:e.message}};}}})};`;
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://local');
@@ -162,8 +166,31 @@ const server=http.createServer(async(req,res)=>{
     eq(await fourth.evaluate(()=>CloudKitchen.active.all('outbox').then(q=>q.length)),0,'reconnect automatically drains queue');
     const cold=await family[3].context.newPage();await cold.goto(base+'/');await cold.waitForSelector('#cloud-kitchen-bar');
     eq(await cold.evaluate(()=>[CloudKitchen.active?.mode,S.shopping.length]),['household',5],'new tab remembers shared kitchen and rechecks access');await cold.close();
-    const replacement=await make(2);await openShop(replacement.page);
-    eq(await replacement.page.evaluate(()=>S.shopping.map(s=>s.name).sort()),['Apples','Cheese','Eggs','Pears','Tomatoes'],'empty device restores the exact shared list from PostgreSQL');
+    // A new Home Screen app starts with no Safari storage or pilot flag.
+    const replacement=await make(2),phone=replacement.page;
+    await phone.route('**/cloud-config.js',route=>route.fulfill({contentType:'text/javascript',
+      body:fs.readFileSync(path.join(ROOT,'cloud-config.js'),'utf8').replace(/https:\/\/[a-z0-9]+\.supabase\.co/g,'https://test.supabase.co')}));
+    await phone.goto(base+'/');
+    const start=phone.locator('#welcomeOverlay .family-entry');
+    await start.waitFor();
+    eq(await phone.evaluate(()=>[STOCKED_CLOUD_CONFIG.enabled,!!localStorage.getItem('stocked-open-household')]),[false,false],'fresh install starts without a Safari login or kitchen preference');
+    if(process.env.STOCKED_SCREENSHOTS)await phone.screenshot({path:path.join(process.env.STOCKED_SCREENSHOTS,'welcome-shared.jpg')});
+    await start.click();
+    await phone.getByLabel('Email address').fill('person@example.test');
+    await phone.getByLabel('Password',{exact:true}).fill('synthetic-test-only');
+    await phone.getByRole('button',{name:'Sign in',exact:true}).click();
+    await phone.getByRole('heading',{name:'Our family'}).waitFor();
+    eq(await phone.locator('#home-create').count(),0,'returning member is offered their existing home without setup');
+    await phone.getByRole('link',{name:/Open shared kitchen/}).click();
+    await phone.waitForSelector('#cloud-kitchen-bar');
+    await phone.getByRole('button',{name:'Shop',exact:true}).click();
+    eq(await phone.evaluate(()=>[CloudKitchen.active.mode,storeName(S.store),document.querySelectorAll('#shoplist .srow').length]),['household','Costco',5],'fresh installation opens the current shared Costco list');
+    await phone.close();
+    const relaunched=await replacement.context.newPage();
+    await relaunched.route('**/cloud-config.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(ROOT,'cloud-config.js'),'utf8').replace(/https:\/\/[a-z0-9]+\.supabase\.co/g,'https://test.supabase.co')}));
+    await relaunched.goto(base+'/');await relaunched.waitForSelector('#cloud-kitchen-bar');
+    eq(await relaunched.evaluate(()=>[CloudKitchen.active?.mode,S.shopping.length,!!document.getElementById('welcomeOverlay')]),['household',5,false],'closing and reopening restores the household without another setup');
+    eq(await relaunched.evaluate(()=>S.shopping.map(s=>s.name).sort()),['Apples','Cheese','Eggs','Pears','Tomatoes'],'empty device restores the exact shared list from PostgreSQL');
     await replacement.context.close();
     const versions=await call(owner,'stocked_list_backups',{target:home.id});
     eq(versions[0].count,5,'owner can see automatic shopping recovery points');

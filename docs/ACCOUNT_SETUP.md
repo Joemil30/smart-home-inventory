@@ -1,5 +1,7 @@
 # Account foundation: setup and release gates
 
+**v65 returning households** · Use **Open my shared kitchen** inside the installed app or `account.html?open=shared`. This checks the signed-in account for an existing home. Choose **Open shared kitchen** under the correct name. [WebKit explains why local storage is separate](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/). If the old shell is cached, reopen online and accept the refresh prompt. Preserve unsynced edits and never clear local storage to fix sign-in.
+
 **v64 household trial** · Open `account.html?pilot=family` on each new browser for account setup. A valid invitation URL also opts in. Use the ordinary app for device storage. The browser flag only controls discovery. Anyone with the URL can register. The server checks authentication and membership on each shared operation.
 
 Implemented: email/password signup and sign-in, verification resend, password

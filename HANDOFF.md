@@ -1,6 +1,12 @@
 # Stocked handoff
 
-## Current checkpoint · v64 family trial · 2026-12-26
+## Current checkpoint · v65 · 2026-12-27
+
+The installed web app may start with its own storage. Use **Open my shared kitchen** directly inside the installation. This opens `account.html?open=shared` for existing users. Keep the storage and account boundaries intact. Recheck the household name and cloud status after a cold reopen. The pilot has live data now. Never use it as a test fixture.
+
+All 26 local suites, account UI tests and 55 simulated sync checks passed. The fresh browser test went through the real returning-member UI with simulated authentication and a local PostgreSQL database, saw the existing store list and recovered it after closing. Physical iPhone behavior remains to be confirmed. Keep Notes until the family trial succeeds.
+
+## Previous checkpoint · v64 family trial · 2026-12-26
 
 The family setup route is `account.html?pilot=family`. Invitation links also enable the pilot in that browser. Ordinary visits keep local storage. The opt-in flag controls UI visibility only. Supabase checks email verification, session, household membership and ownership. See [hosted tests](docs/CLOUD_VERIFICATION.md) for email and database evidence and [trial steps](docs/ACCOUNT_SETUP.md#four-person-pilot). Signup may arrive in Spam as a confirmation link. Support both links and email codes.
 

@@ -4,6 +4,14 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
+## v65 — Open an existing household on a new phone
+
+**Release date** · 2026-12-27
+
+- A returning shopper can sign in from Welcome, setup, Profile or the account page without creating a device kitchen. A Home Screen installation may start without Safari’s sign-in.
+- Existing household membership is checked before enabling the trial on this browser. The returning path offers a different sign-in if there is no matching household. A stale blank account form checks again when revisited.
+- No data migration. Existing kitchens stay separate. Keep the original Home Screen icon.
+
 ## v64 — A shared list for the family trial
 
 **Release date** · 2026-12-26
