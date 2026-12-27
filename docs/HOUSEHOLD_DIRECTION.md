@@ -4,7 +4,7 @@ Keep food findable and prevent unnecessary purchases or waste even after missed 
 
 ## Local v64 preview
 
-This development build prioritizes finding food, avoiding a second purchase and recovering from a missed update. Its interaction choices are provisional. The installed release remains v63.
+This development build prioritizes finding food, avoiding a second purchase and recovering from a missed update. Its interaction choices are provisional. These preview notes describe development before the v64 family trial.
 
 - Today shows a kitchen search, a separate past-date review and upcoming dates. Inventory surfaces food names immediately for typical small groups, with full location paths and a timestamp for adding or checking. A check covers the selected appliance and its drawers.
 - In Shop, use **Check at home** to see matches for that trip. Checking the kitchen leaves deliberate requests alone. A circle moves a line into a persistent cart with Undo. In list view, tapping the name opens individual purchase options. **Review & put away** uses the existing receipt review, keeps unticked items in the cart and returns a numeric shortfall to the list. Completed purchases collapse. Selecting a receipt match requires a single exact normalized name and sufficient quantity, followed by an explicit choice. A second independent scan can still duplicate inventory.

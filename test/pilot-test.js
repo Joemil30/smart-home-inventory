@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
     if(width===390)await page.screenshot({path:path.join(dir,'receipt-390.png')});
     await page.locator('#dlg [data-a=c]').click();await page.goto(base+'/guide.html');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    assert.match(await page.locator('main').innerText(),/Family cloud accounts are not switched on yet/);
+    assert.match(await page.locator('main').innerText(),/This device keeps its own kitchen by default/);
     if(width===390)await page.screenshot({path:path.join(dir,'guide-390.png')});
     await page.goto(base);await page.waitForFunction(()=>typeof kitchenCheck==='function'&&S.household);
   }

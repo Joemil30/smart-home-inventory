@@ -15,6 +15,7 @@ Every production deployment must leave two records:
 
 | Version | Git tag / snapshot branch | Summary |
 |---|---|---|
+| [v64](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v64) | `stocked-v64` / `release/stocked-v64` | Opt-in family accounts, shared store lists, checklist import and cart recovery |
 | [v63](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v63) | `stocked-v63` / `release/stocked-v63` | Receipt review, quick kitchen checks and family starter guide. Accounts included but disabled |
 | [v62](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v62) | `stocked-v62` / `release/stocked-v62` | Household design, local recipe imagery, clearer inventory and shopping, portable backup updates |
 | [v61](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v61) | `stocked-v61` / `release/stocked-v61` | Recipe studio, serving scaling, conversions, cooking mode, light default |

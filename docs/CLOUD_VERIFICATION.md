@@ -1,5 +1,11 @@
 # Cloud kitchen verification
 
+## 2026-12-26 · Email delivery for the household trial
+
+Brevo Free SMTP is connected. Confirmation remains required. Two disposable test identities in the owner’s mailbox received email and signed out after their tests. Neither belongs to a household. The verification link reached the exact project, confirmed the test address and returned to the Stocked account page. A separate recovery code produced a session, allowed a password change and a successful new login. Both sessions reported the cloud kitchen ready and no household. No household invitations sent.
+
+The saved templates use `{{ .Token }}`. Signup tests still received a provider-rewritten confirmation link in Spam. The reset code arrived in the inbox. Keep the link fallback until a fresh signup confirms delivery. Test PKCE on each phone, including installed app versus Safari. The trial sender is a verified free mailbox. Use an authenticated domain and finish abuse controls before public marketing. Rotate SMTP credentials before December 26, 2027 or after 90 days of inactivity. Stored previews disabled, tracking anonymized. Keep credentials out of source control.
+
 ## 2026-12-26 · Staging resumed
 
 - Supabase reported the original project restored and healthy. The downloaded

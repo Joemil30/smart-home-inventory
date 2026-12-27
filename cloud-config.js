@@ -1,8 +1,18 @@
 /* Operator-owned PUBLIC configuration. Never put a service-role key here.
-   Keep disabled until the staging checklist in docs/ACCOUNT_SETUP.md passes.
-   This separate account preview never reads the legacy per-device config. */
+   The family link opts this browser into the pilot. Membership is enforced
+   by Supabase, never by the URL or a browser preference. */
+function stockedPilotEnabled() {
+  if (typeof location === 'undefined') return false;
+  const account = location.pathname.endsWith('/account.html');
+  const optedIn = account && (new URLSearchParams(location.search).get('pilot') === 'family'
+    || /^#invite=[a-f0-9]{64}$/.test(location.hash));
+  try {
+    if (optedIn) localStorage.setItem('stocked-family-pilot', 'yes');
+    return optedIn || localStorage.getItem('stocked-family-pilot') === 'yes';
+  } catch (_) { return false; }
+}
 window.STOCKED_CLOUD_CONFIG = Object.freeze({
-  enabled: false,
+  enabled: stockedPilotEnabled(),
   accountDeletion: true,
   supabaseUrl: 'https://qeqgxuubasxvpdvmvvda.supabase.co',
   publishableKey: 'sb_publishable_Mi13bdiCZRDwuh2vQFLhfg_SGPGnBKN',

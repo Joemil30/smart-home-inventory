@@ -1,6 +1,6 @@
 # Account foundation: setup and release gates
 
-**Development preview only. The published v63 application has accounts disabled.**
+**v64 household trial** · Open `account.html?pilot=family` on each new browser for account setup. A valid invitation URL also opts in. Use the ordinary app for device storage. The browser flag only controls discovery. Anyone with the URL can register. The server checks authentication and membership on each shared operation.
 
 Implemented: email/password signup and sign-in, verification resend, password
 reset/update, SDK-managed sessions, household creation, invitation preview/join,
@@ -13,8 +13,7 @@ Implemented next: TOTP enrollment, challenge, backup authenticator and removal;
 server MFA enforcement; account deletion with fresh password and optional MFA,
 transactional private-data cleanup and shared-contribution preservation.
 Not implemented: self-service recovery when all authenticators are lost, social
-sign-in, automated off-site backup or notification delivery. Email sender setup
-and real verification/reset delivery remain incomplete.
+sign-in, automated off-site backup or notification delivery. Brevo is configured for the trial. See CLOUD_VERIFICATION.md for actual delivery evidence and remaining limitations.
 
 ## Operator setup — staging first
 
@@ -42,7 +41,7 @@ and real verification/reset delivery remain incomplete.
    `account.html?flow=recovery`. Set the appropriate site URL. Avoid broad wildcard
    production redirects. PKCE links should be opened in the requesting browser;
    test installed-PWA versus browser behavior on iPhone and Android.
-6. In the staging build only, set `cloud-config.js` to `enabled: true`, the project
+6. For another environment, set the project
    HTTPS URL and its **publishable** key (or legacy `anon` public key). These are
    client configuration, not server secrets. Never put a service-role/secret key,
    database password, SMTP credential or management token into frontend files.

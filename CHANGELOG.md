@@ -4,6 +4,16 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
+## v64 — A shared list for the family trial
+
+**Release date** · 2026-12-26
+
+- Find food across locations, check supplies against a store list and review the cart before putting purchases away. Keep planned purchases separate from suggestions.
+- Paste a checklist once per store. Review plain text before adding it. Completed lines with recognized checkmarks and active duplicates in that store stay out.
+- Family trial links enable account setup in that browser. Each person verifies a separate email and opens the same household. Ordinary visits still use the original device kitchen.
+- The shared kitchen remembers the selection, queues edits locally and refreshes while open. Check for **Saved to cloud**. Owners can recover individual list lines from recent snapshots. Keep an independent copy.
+- This household trial still needs physical iPhone checks. An installed app can have a separate session from Safari.
+
 ## v63 — The low-effort household pilot
 
 **Release date:** 2026-10-07

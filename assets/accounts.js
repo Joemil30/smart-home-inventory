@@ -70,6 +70,46 @@
   function shell(html) { root.innerHTML=`<div class="panel">${html}<p id="account-status" class="notice" role="status"></p></div>`; }
   const security=window.StockedSecurity({root,state,shell,field,esc,task,status,loadHome,bindSignOut});
   function selectMode(mode) { if(state.busy)return;state.mode=mode;renderAuth();root.querySelector('input')?.focus(); }
+  function emailCode(email,recovery=false) {
+    const type=recovery?'recovery':'email';
+    shell(`<h2>${recovery?'Reset your password':'Verify your email'}</h2>
+      <p class="note">Check <strong>${esc(email)}</strong>, including Spam. Enter the code below if your email has one. Keep it private.</p>
+      ${recovery?'':'<p class="note">If you see “Confirm email address”, tap it in this browser instead. Then return here and sign in if needed.</p>'}
+      <form><fieldset>
+      ${field('code','Email code','text','autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10"')}
+      <button class="primary" type="submit">${recovery?'Continue':'Verify email'}</button>
+      </fieldset></form>
+      <button class="text-button" id="new-code">Send another code</button>
+      <button class="text-button" id="back">Back to sign in</button>`);
+    const input=root.querySelector('[name=code]');
+    input.focus();
+    status(recovery?'If an account exists, a reset code is on its way.':'Check your email. If you already have an account, sign in or reset your password.');
+    root.querySelector('#back').onclick=()=>selectMode('signin');
+    root.querySelector('#new-code').onclick=()=>task(async()=>{
+      const {error}=recovery?await state.client.auth.resetPasswordForEmail(email,{redirectTo:callbackUrl()+'?flow=recovery'}):
+        await state.client.auth.resend({type:'signup',email,options:{emailRedirectTo:callbackUrl()}});
+      if(error)throw error;
+      input.value='';
+      status('If eligible, a fresh code is on its way. Use the newest email.');
+    });
+    root.querySelector('form').onsubmit=e=>{
+      e.preventDefault();
+      const token=input.value.trim();
+      task(async()=>{
+        const {data,error}=await state.client.auth.verifyOtp({type,email,token});
+        if(error){
+          if(error.status===429 || !navigator.onLine || /fetch|network/i.test(error.message))throw error;
+          return status('That email code didn’t work. Try the latest one or request another.',true);
+        }
+        if(!data?.session?.user)return status('Please sign in to continue.',true);
+        input.value='';
+        state.user=data.session.user;
+        state.recovery=recovery;
+        state.mode='signin';
+        await loadHome();
+      });
+    };
+  }
   function renderAuth() {
     const mode=state.recovery?'password':state.mode;
     const signup=mode==='signup',reset=mode==='reset',password=mode==='password';
@@ -89,7 +129,7 @@
       const input=root.querySelector('[name=email]');
       if(!input.reportValidity())return;
       const email=input.value.trim();
-      task(async()=>{ const {error}=await state.client.auth.resend({type:'signup',email,options:{emailRedirectTo:callbackUrl()}});if(error)throw error;status('If verification is needed, an email is on its way. Check spam too.'); });
+      task(async()=>{ const {error}=await state.client.auth.resend({type:'signup',email,options:{emailRedirectTo:callbackUrl()}});if(error)throw error;emailCode(email); });
     });
     root.querySelector('form').onsubmit=event=>{
       event.preventDefault();
@@ -100,7 +140,7 @@
         if(reset) {
           const {error}=await state.client.auth.resetPasswordForEmail(email,{redirectTo:callbackUrl()+'?flow=recovery'});
           if(error)throw error;
-          status('If an account exists for that email, a reset link is on its way. Open it in this browser.');
+          emailCode(email,true);
         } else if(password) {
           if(!state.recovery||!state.user)throw new Error('Request a fresh password reset email.');
           const {error}=await state.client.auth.updateUser({password:secret});if(error)throw error;
@@ -110,7 +150,7 @@
           if(error)throw error;
           root.querySelectorAll('input[type=password]').forEach(n=>n.value='');
           if(result?.session) { state.user=result.session.user;await loadHome(); }
-          else status('Check your email to verify your account. If you already have an account, sign in or reset your password. Your food has not been uploaded.');
+          else emailCode(email);
         } else {
           const {data:result,error}=await state.client.auth.signInWithPassword({email,password:secret});if(error)throw error;
           state.user=result?.session?.user || null;await loadHome();
@@ -183,7 +223,7 @@
   async function boot() {
     if(!readInvite())try { state.invite=sessionStorage.getItem(pendingKey)||''; } catch (_) {}
     const config=window.STOCKED_CLOUD_CONFIG;
-    if(!configValid(config)) { shell('<h2>Still local. Still yours.</h2><p class="note">Cloud accounts are not enabled on this build yet. Your kitchen continues to work on this device.</p><a href="./">Return to Stocked</a>');return; }
+    if(!configValid(config)) { shell('<h2>Still local. Still yours.</h2><p class="note">Cloud accounts are not enabled here. Open the family trial link or your invitation on this device.</p><a href="./">Return to Stocked</a>');return; }
     if(!window.supabase?.createClient)throw new Error('Account service could not load.');
     const callbackError=new URLSearchParams(location.hash.slice(1)).get('error_description') || new URLSearchParams(location.search).get('error_description');
     state.client=window.supabase.createClient(config.supabaseUrl,config.publishableKey,{auth:{flowType:'pkce',storageKey:'stocked-account-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});

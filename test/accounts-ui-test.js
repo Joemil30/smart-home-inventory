@@ -19,6 +19,7 @@ const mock=`(() => {
       mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal1',nextLevel:'aal1'}})},
       onAuthStateChange:f=>{m.listener=f;return {data:{subscription:{unsubscribe(){}}}}},
       getSession:async()=>{if(m.event==='PASSWORD_RECOVERY'){m.session={user};m.listener?.(m.event,m.session)}return {data:{session:m.session}}},
+      verifyOtp:async a=>{const out=await call('otp',a);if(a.token==='000000')return {error:{message:'invalid'}};m.emit(a.type==='recovery'?'PASSWORD_RECOVERY':'SIGNED_IN',{user});return {...out,data:{session:m.session}}},
       signUp:async a=>({...await call('signup',a),data:{session:null}}),
       signInWithPassword:async a=>{const out=await call('signin',a);if(!out.error)m.emit('SIGNED_IN',{user});return {...out,data:{session:m.session}}},
       resetPasswordForEmail:async(...a)=>call('reset',a),resend:async a=>call('resend',a),
@@ -65,12 +66,23 @@ const mock=`(() => {
     await page.getByLabel('Confirm password').fill('a long unique password');
     await page.screenshot({path:path.join(dir,'signup-390.png')});
     await page.getByRole('button',{name:'Create my account'}).click();await page.getByRole('status').filter({hasText:'Check your email'}).waitFor();
-    assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');
+    assert.equal(await page.locator('input[type=password]').count(),0);
     assert.equal(await page.evaluate(()=>__mock.calls.filter(c=>c.name==='signup').length),1);
     assert.equal(await page.evaluate(()=>__mock.options.auth.flowType),'pkce');console.log('PASS signup validation, verification message, cleared password, PKCE configuration');
+    await page.getByLabel('Email code').fill('000000');await page.getByRole('button',{name:'Verify email'}).click();
+    await page.getByRole('alert').filter({hasText:'email code'}).waitFor();
+    await page.getByRole('button',{name:'Send another code'}).click();
+    await page.getByLabel('Email code').fill('12345678');await page.getByRole('button',{name:'Verify email'}).click();
+    await page.getByRole('heading',{name:'Who’s in your kitchen?'}).waitFor();
+    assert.equal(await page.evaluate(()=>__mock.calls.find(c=>c.name==='otp').args.type),'email');
+    await page.reload();
     await page.getByRole('button',{name:'Forgot your password?'}).click();await page.getByLabel('Email address').fill('alex@example.test');await page.getByRole('button',{name:'Send reset email'}).click();
     await page.getByRole('status').filter({hasText:'If an account exists'}).waitFor();console.log('PASS reset request uses neutral account-existence wording');
-    await page.getByRole('button',{name:'Back to sign in'}).click();await page.getByLabel('Email address').fill('alex@example.test');await page.getByLabel('Password',{exact:true}).fill('test password');
+    await page.getByLabel('Email code').fill('123456');await page.getByRole('button',{name:'Continue',exact:true}).click();
+    await page.getByRole('heading',{name:'Choose a new password.'}).waitFor();
+    assert.equal(await page.evaluate(()=>__mock.calls.find(c=>c.name==='otp').args.type),'recovery');
+    await page.reload();console.log('PASS signup code, retry, resend, and reset code route to correct screens');
+    await page.getByLabel('Email address').fill('alex@example.test');await page.getByLabel('Password',{exact:true}).fill('test password');
     await page.evaluate(()=>{__mock.fail='signin'});await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('alert').filter({hasText:'didn’t work'}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Sign in',exact:true}).isEnabled(),true);
     await page.evaluate(()=>{__mock.fail='';__mock.delay=150});await page.getByRole('button',{name:'Sign in',exact:true}).click();

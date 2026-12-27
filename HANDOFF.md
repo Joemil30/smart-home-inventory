@@ -1,6 +1,12 @@
 # Stocked handoff
 
-## Current checkpoint · 2026-12-26
+## Current checkpoint · v64 family trial · 2026-12-26
+
+The family setup route is `account.html?pilot=family`. Invitation links also enable the pilot in that browser. Ordinary visits keep local storage. The opt-in flag controls UI visibility only. Supabase checks email verification, session, household membership and ownership. See [hosted tests](docs/CLOUD_VERIFICATION.md) for email and database evidence and [trial steps](docs/ACCOUNT_SETUP.md#four-person-pilot). Signup may arrive in Spam as a confirmation link. Support both links and email codes.
+
+Next verify the owner's account and one household, then independent sign-ins on physical phones. Keep Notes until a shared add, reopen, queued change, conflict and recovery all work on the actual devices. List versions are stored in the same database. Independent scheduled backup remains open. Avoid public launch until sender, abuse controls and recovery are ready.
+
+## Historical checkpoint · before the v64 release
 
 **Hosted pilot preparation** · Resumed the existing Stocked staging project on its current plan. Downloaded and verified the pre-resume archive outside Git. Ran a partial local restore of the five protected application tables and 17 routines with synthetic identities. The hosted preflight confirmed an empty application schema, no legacy sync table and the expected authorization helpers. Applied `supabase/household-lists.sql` to staging. Confirmed six RLS tables and tested four synthetic database members within a rolled-back transaction. See [verification evidence](docs/CLOUD_VERIFICATION.md). Account delivery setup and hosted end-to-end device tests remain open. Keep the public config disabled until the pilot signup, isolation and recovery paths are verified.
 
