@@ -1,6 +1,12 @@
 # Stocked handoff
 
-## Current checkpoint · v65 · 2026-12-27
+## Current checkpoint · v66 · 2026-12-27
+
+Owner invitation controls are reachable via Profile → Invite & manage family → Invite someone. Invitations remain one at a time. The optional **Keep checked items in history** setting in Shop → Paste list uses separate `checked-list` catalog batches by store. An imported checkmark provides no evidence of a purchase date or actual stock. Avoid treating these records as products in exports, suggestions or image lookup. No database schema migration. Keep private screenshots and notes outside the public repository.
+
+Tested the optional import, duplicate handling, search, adding one item back and recovery after reopening with isolated fixtures. Simulated household checks cover four signed-in shoppers and a fresh installation. Physical iPhone testing is still needed.
+
+## Previous checkpoint · v65 · 2026-12-27
 
 The installed web app may start with its own storage. Use **Open my shared kitchen** directly inside the installation. This opens `account.html?open=shared` for existing users. Keep the storage and account boundaries intact. Recheck the household name and cloud status after a cold reopen. The pilot has live data now. Never use it as a test fixture.
 

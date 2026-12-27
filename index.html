@@ -913,6 +913,13 @@ dialog::backdrop{background:var(--shelf)}
 .wc-wrap{position:fixed;inset:0;z-index:80;background:var(--void);display:flex;flex-direction:column;
   padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 24px)}
 .wc-wrap{overflow-y:auto}
+.checked-opt,.checked-entry{display:flex;align-items:center;gap:12px;min-height:48px;font-size:15px}
+.checked-opt input{width:21px;height:21px;flex:none}
+.checked-entry{width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--rime);color:var(--text,inherit)}
+.checked-entry span:nth-child(2){flex:1;overflow-wrap:anywhere}
+.checked-entry span:first-child{color:var(--vapor)}
+.checked-entry span:last-child{font-size:21px;font-weight:600;min-width:34px;text-align:center}
+.checked-entry:disabled span:last-child{font-size:12px}
 .family-entry{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:10px 0 0;min-height:46px;flex-shrink:0}
 .family-return{margin:6px 0 24px;border-bottom:1px solid var(--rime);padding-bottom:12px}
 .wc-skip{align-self:flex-end;color:var(--vapor);font-size:14px;font-weight:600;padding:6px}
@@ -6334,6 +6341,57 @@ async function recoverList(store) {
   }catch{error();}
 }
 
+// A pasted checkmark only says that a line was checked. Keep these batches
+// separate from purchases, pantry stock, cart totals and restock predictions.
+function checkedLines(store) {
+  const found=new Map();
+  for(const rec of S.catalog) {
+    if(rec.deleted || rec.kind!=='checked-list' || rec.store!==store || !Array.isArray(rec.lines)) continue;
+    for(const name of rec.lines) {
+      if(typeof name!=='string'||!name.trim())continue;
+      const key=name.trim().toLowerCase();
+      if(!found.has(key))found.set(key,name);
+    }
+  }
+  return found;
+}
+function showCheckedList(app,store) {
+  const names=[...checkedLines(store).values()];
+  if(!names.length)return;
+  const fold=el(`<details class="recipe-extras checked-list">
+    <summary>Checked off · ${names.length}</summary>
+    <p class="note">From your pasted lists. Tap + to add an item to ${esc(storeName(store)||'General')}.</p>
+    <input type="search" placeholder="Search checked items" aria-label="Search checked items" autocomplete="off">
+    <div class="checked-results"></div></details>`);
+  const input=fold.querySelector('input'),results=fold.querySelector('.checked-results');
+  const listed=name=>S.shopping.some(s=>!s.deleted && (!s.done || s.inCart) && (s.store||'')===store && norm(s.name)===norm(name));
+  function draw(){
+    const q=norm(input.value);
+    results.replaceChildren();
+    for(const name of names){
+      if(q&&!norm(name).includes(q))continue;
+      const on=listed(name);
+      const row=el(`<button type="button" class="checked-entry" ${on?'disabled':''} aria-label="${on?'Already listed':'Add back'} · ${esc(name)}">
+        <span aria-hidden="true">✓</span><span>${esc(name)}</span><span aria-hidden="true">${on?'Listed':'+'}</span></button>`);
+      row.onclick=async()=>{
+        if(listed(name))return draw();
+        row.disabled=true;
+        try{
+          await addToList(name,'',store);
+          S.shopMap=false;paintShopping(document.getElementById('shoplist'));
+          toast(`${name} added`);
+        }catch{row.disabled=false;toast('Couldn’t add this item. Try again.');}
+      };
+      results.appendChild(row);
+    }
+    if(!results.childElementCount)results.textContent='No matching checked items.';
+  }
+  fold.ontoggle=()=>{if(fold.open)draw();};
+  input.oninput=draw;
+  fold.addEventListener('listchange',()=>{if(fold.open)draw();});
+  app.appendChild(fold);
+}
+
 function pasteShoppingList(store) {
   const dlg = document.getElementById('dlg');
   const destination = storeName(store);
@@ -6342,6 +6400,8 @@ function pasteShoppingList(store) {
     <label><span class="lbl">Store or list name</span><input id="paste-store" list="paste-stores" placeholder="Costco" value="${esc(destination)}"></label>
     <datalist id="paste-stores">${storeList().map(s=>`<option value="${esc(s.name)}"></option>`).join('')}</datalist>
     <label><span class="lbl">Grocery list</span><textarea id="paste-lines" rows="6" placeholder="Milk&#10;Eggs&#10;Paper towels"></textarea></label>
+    <label class="checked-opt"><input type="checkbox" id="keep-checked">Keep checked items in history</label>
+    <p class="note">Checked items stay off your active list and out of inventory. In a shared kitchen, everyone can read them.</p>
     <button class="btn ghost" data-a="review-paste">Review items</button>
     <p class="note" role="status" id="paste-status"></p>
     <div id="paste-rows"></div>
@@ -6350,17 +6410,19 @@ function pasteShoppingList(store) {
   const input = dlg.querySelector('#paste-lines'), target = dlg.querySelector('#paste-store');
   const rows = dlg.querySelector('#paste-rows'), status = dlg.querySelector('#paste-status');
   const save = dlg.querySelector('[data-a=save-paste]');
+  const keep=dlg.querySelector('#keep-checked');
   let busy = false, picks = [];
   const selected = () => picks.filter(p=>p.box.checked);
   const count = () => {
     save.disabled = !selected().length;
-    save.textContent = 'Add ' + selected().length + ' to ' + target.value.trim();
+    const chosen=selected(),old=chosen.filter(p=>p.history).length;
+    save.textContent = old ? `Save ${old} checked${chosen.length>old?' + '+(chosen.length-old)+' active':''} to ${target.value.trim()}` : 'Add ' + chosen.length + ' to ' + target.value.trim();
   };
   const reset = () => {
     picks = []; rows.replaceChildren(); status.textContent='';
     save.disabled=true; save.textContent='Add selected items';
   };
-  target.oninput = input.oninput = reset;
+  target.oninput = input.oninput = keep.onchange = reset;
   dlg.querySelector('[data-a=cancel-paste]').onclick = () => dlg.close();
   const already = (id,name) => S.shopping.some(s => !s.deleted && (!s.done || s.inCart) &&
     (s.store || '') === id && norm(s.name) === norm(name));
@@ -6369,25 +6431,29 @@ function pasteShoppingList(store) {
     const shop = target.value.trim();
     if (!norm(shop)) {status.textContent='Enter the name of your store first.'; target.focus();return;}
     const dest = storeList().find(s=>norm(s.name)===norm(shop));
-    let completed=0, duplicates=0, plain=0;
+    let completed=0, duplicates=0, plain=0, retained=0;
+    const prior=dest?checkedLines(dest.id):new Map();
     const seen = new Set();
     for (const raw of input.value.split(/[\r\n\u2028\u2029]+/)) {
       let text = raw.trim().replace(/^(?:[-*•‣–]|\d+[.)])\s+/u,'').trim();
       if (!text || norm(text) === norm(shop)) continue;
-      if (/^(?:\[\s*[xX✓✔]\s*\]|☑|☒|✅|✓|✔|🗹|◉|●)/u.test(text)) {completed++;continue;}
-      const name = text.replace(/^(?:\[\s*\]|☐|○|◯|⬜|◻)\uFE0F?\s*/u,'').trim();
-      const key = norm(name);
-      if (!key) continue;
-      if (seen.has(key) || (dest && already(dest.id,name))) { duplicates++; continue; }
+      const marked=/^(?:\[\s*[xX✓✔]\s*\]|☑|☒|✅|✓|✔|🗹|◉|●)\uFE0F?\s*/u;
+      const history=marked.test(text);
+      if(history&&!keep.checked){completed++;continue;}
+      const name = text.replace(history?marked:/^(?:\[\s*\]|☐|○|◯|⬜|◻)\uFE0F?\s*/u,'').trim();
+      const key = history?'checked:'+name.toLowerCase():norm(name);
+      if (!name||!key) continue;
+      if (seen.has(key) || (history?prior.has(name.toLowerCase()):(dest && already(dest.id,name)))) { duplicates++; continue; }
+      if(history)retained++;
       seen.add(key);
       const checked = text !== name;
       if (!checked) plain++;
       const row = el(`<label style="display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--rime);margin:0">
         <input type="checkbox" style="width:21px;height:21px;flex-shrink:0" ${checked?'checked':''}>
-        <span style="overflow-wrap:anywhere">${esc(name)}</span></label>`);
-      picks.push({name,box:row.querySelector('input')});rows.appendChild(row);
+        <span style="overflow-wrap:anywhere">${esc(name)}${history?'<small style="display:block">Checked off</small>':''}</span></label>`);
+      picks.push({name,history,box:row.querySelector('input')});rows.appendChild(row);
     }
-    status.textContent = `${completed} checked items skipped · ${duplicates} repeated or already listed. ` +
+    status.textContent = (keep.checked?`${retained} for checked history · `:`${completed} checked items skipped · `) + `${duplicates} repeated or already listed. ` +
       (plain ? 'Some lines have no checkbox. Select only what you still need.' :
        picks.length ? 'Check the selections below.' : 'No new items found.');
     rows.onchange=count; count();
@@ -6405,13 +6471,19 @@ function pasteShoppingList(store) {
     try {
       const dest = await addStore(target.value.trim());
       if (!dest) throw Error('Store could not be created.');
-      for (const {name} of choices) {
+      const known=checkedLines(dest.id);
+      const lines=choices.filter(p=>p.history&&!known.has(p.name.toLowerCase())).map(p=>p.name);
+      if(lines.length){
+        await saveCatalog({id:'checked:'+uid(),kind:'checked-list',store:dest.id,lines,deleted:false});
+        added+=lines.length;
+      }
+      for (const {name} of choices.filter(p=>!p.history)) {
         if (already(dest.id,name)) continue;
         await addToList(name,'',dest.id);added++;
       }
       S.store=dest.id; S.shopMap=false; S.hq='';
       dlg.close(); render();
-      toast(`${added} added to ${dest.name}`);
+      toast(lines.length?`${lines.length} saved to Checked off · ${added-lines.length} added to list`:`${added} added to ${dest.name}`);
     } catch {
       status.textContent=`${added} saved. Review again to retry the remaining items.`;
     } finally {
@@ -6487,6 +6559,7 @@ function viewShopping(app) {
   app.appendChild(pasteBar);
 
   app.appendChild(listBox);
+  showCheckedList(app,store);
   if (window.CloudKitchen?.active?.mode==='household' && CloudKitchen.active.home.role==='owner') {
     const history=el('<button class="btn ghost" data-a="earlier-lists">Earlier lists</button>');
     history.onclick=()=>recoverList(store);
@@ -6959,6 +7032,7 @@ function shopTile(s, box, flash = false) {
 }
 
 function paintShopping(box, flashId = '') {
+  document.querySelector('.checked-list[open]')?.dispatchEvent(new Event('listchange'));
   box.innerHTML = '';
   const store = S.store || '';
   const mine = S.shopping.filter(s => !s.deleted && (!store || (s.store || '') === store));
@@ -8648,6 +8722,10 @@ function viewProfile(app) {
     <div class="psub">${live.length} item${live.length === 1 ? '' : 's'} · ${ppl} in the household</div></div>`));
 
   if (sharedEntry()) app.appendChild(el(sharedEntry()));
+  if (window.CloudKitchen?.active?.mode==='household') {
+    const home=CloudKitchen.active.home;
+    app.appendChild(el(`<a class="btn ghost family-entry" href="account.html">${home.role==='owner'?'Invite & manage family':'Account & family'}</a>`));
+  }
   app.appendChild(el(`<div class="pgroup-label">Add & organize</div>`));
   const g1 = el(`<div class="plist">
     <button class="prow" data-a="receipt"><span class="pic">${icon('receipt',20)}</span><span class="pt"><div class="ptt">Scan a receipt</div><div class="pss">Add a whole shopping trip at once</div></span><span class="parr">›</span></button>

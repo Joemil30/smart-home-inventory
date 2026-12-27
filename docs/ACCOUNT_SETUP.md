@@ -74,7 +74,7 @@ to bypass another member's MFA. Password reset must not disable MFA.
    **Saved to cloud**. Test an add, cart change, reconnect, cold reopen and
    owner recovery on the actual devices. A new session requires connectivity.
 5. Once verified, import the real note once on the owner's phone via **Shop →
-   Paste list**. Review store, pending lines and checked items, then compare
+   Paste list**. Select **Keep checked items in history** to retain completed lines. Review the selected entries and remove unrelated or sensitive text, then compare
    all four screens. Later Notes changes are separate. Keep an independent copy.
 
 ## Tests

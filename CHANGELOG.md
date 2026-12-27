@@ -4,6 +4,14 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
+## v66 — Checked lists and family invitations
+
+**Release date** · 2026-12-27
+
+- Owners can reach invitations through **Profile → Invite & manage family**. Creating and sharing each invitation remains a separate choice.
+- In Shop, **Paste list** can optionally retain checked items. Review the selection before saving. Open **Checked off** to search, then use + to add an item to this store.
+- Keep imported checkmarks separate from current needs, cart contents, purchases and inventory. Existing lists are unchanged until import.
+
 ## v65 — Open an existing household on a new phone
 
 **Release date** · 2026-12-27

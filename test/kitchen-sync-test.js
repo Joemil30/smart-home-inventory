@@ -139,11 +139,17 @@ const server=http.createServer(async(req,res)=>{
     };
     await Promise.all(family.map(f=>openShop(f.page)));
     eq(await owner.evaluate(()=>CloudKitchen.active.home.members.length),4,'four distinct household members');
+    await owner.locator('#profileBtn').click();
+    eq(await owner.getByRole('link',{name:'Invite & manage family'}).getAttribute('href'),'account.html','owner can find invitation controls from Profile');
+    await owner.getByRole('button',{name:'Shop',exact:true}).click();
     await owner.click('[data-a=paste-list]');await owner.fill('#paste-store','Costco');
     await owner.fill('#paste-lines','Costco\n☐ Eggs\n☐ Apples\n☑ Bread\n☐ Eggs');
+    await owner.check('#keep-checked');
     await owner.click('[data-a=review-paste]');await owner.click('[data-a=save-paste]');
     const waitAll=fn=>Promise.all(family.map(f=>f.page.waitForFunction(fn,null,{timeout:20000})));
     await waitAll(()=>S.shopping.length===2&&storeList().some(s=>s.name==='Costco'));
+    await waitAll(()=>checkedLines(storeList().find(s=>s.name==='Costco')?.id).has('bread'));
+    eq(await second.evaluate(()=>[S.shopping.length,!!exactProduct('Bread'),S.items.length]),[2,false,1],'checked history reaches all four shoppers without creating groceries or purchases');
     const shopId=await owner.evaluate(()=>storeList().find(s=>s.name==='Costco').id);
     for(const f of family){
       await f.page.locator('[data-s="'+shopId+'"]').click();
@@ -185,6 +191,7 @@ const server=http.createServer(async(req,res)=>{
     await phone.waitForSelector('#cloud-kitchen-bar');
     await phone.getByRole('button',{name:'Shop',exact:true}).click();
     eq(await phone.evaluate(()=>[CloudKitchen.active.mode,storeName(S.store),document.querySelectorAll('#shoplist .srow').length]),['household','Costco',5],'fresh installation opens the current shared Costco list');
+    eq(await phone.locator('.checked-list summary').innerText(),'Checked off · 1','checked lines survive fresh sign-in');
     await phone.close();
     const relaunched=await replacement.context.newPage();
     await relaunched.route('**/cloud-config.js',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(ROOT,'cloud-config.js'),'utf8').replace(/https:\/\/[a-z0-9]+\.supabase\.co/g,'https://test.supabase.co')}));
