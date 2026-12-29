@@ -1,10 +1,12 @@
 # Stocked handoff
 
-## Current checkpoint · v68 · 2026-12-29
+## Current checkpoint · v68 published · 2026-12-29
 
 The two Catalog entry points now include entries from checked imports. See [ADR-003](docs/ADR-003-SHOP-AND-STOCK.md). Shop supports individual list photos and a reviewed, additive import under List tools. The product, quantity, current stock and purchase record remain independent of list photography. Private files and household details stay outside the repository. No server or storage migration. Preserve the v67 snapshot and use a new cache version for any rollback.
 
 Local verification covered all 29 runner suites, interrupted mixed checkout, a 90-image synthetic import, the 11-check release rehearsal, and v67 → v68 offline upgrades in Chromium and WebKit. All 63 simulated four-member checks passed on rerun. A prior run hit the intermittent conflict read in the personal-kitchen scenario. Recheck that separately before relying on that timing. The independent product reviewer repeated search, adding a past product, two stores and Profile on mobile WebKit. The integrity reviewer retested metadata removal, disabled Back during a write, competing photos, recovery choice, draft and reload. Run the [local checks](test/README.md) before changes. Physical iPhones, adoption, supplier pack identity and simultaneous live edits remain unverified.
+
+[Pages run 52488966469](https://github.com/Joemil30/smart-home-inventory/actions/runs/52488966469) succeeded. The deployment branch, release snapshot and tag all matched [f082990](https://github.com/Joemil30/smart-home-inventory/commit/f0829909538f5eaba9249a7e841fe1290ea44c2a). All 11 public smoke checks passed on the [live site](https://joemil30.github.io/smart-home-inventory/), including file comparison and the installed v68 shell. A separate, owner-authorized photo import was acknowledged by cloud and checked after reopening. Before and after private exports verified unchanged requests, original catalog batches, household, inventory, log, meals and saved records. No private records belong in release files. Do not repeat this operation using previous permission.
 
 ## Previous checkpoint · v67 published · 2026-12-29
 
