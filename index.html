@@ -916,8 +916,7 @@ dialog::backdrop{background:var(--shelf)}
 .checked-opt,.checked-entry{display:flex;align-items:center;gap:12px;min-height:48px;font-size:15px}
 .checked-opt input{width:21px;height:21px;flex:none}
 .checked-entry{width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--rime);color:var(--text,inherit)}
-.checked-entry span:nth-child(2){flex:1;overflow-wrap:anywhere}
-.checked-entry span:first-child{color:var(--vapor)}
+.checked-entry span:first-child{flex:1;overflow-wrap:anywhere}
 .checked-entry span:last-child{font-size:21px;font-weight:600;min-width:34px;text-align:center}
 .checked-entry:disabled span:last-child{font-size:12px}
 .family-entry{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:10px 0 0;min-height:46px;flex-shrink:0}
@@ -3414,7 +3413,8 @@ function foodEmoji(name, cat) {
    rules in the stylesheet. It's decorative, so it's hidden from screen readers. */
 const photoLayers = src => `<img decoding="async" loading="lazy" src="${esc(src)}" alt="">`;
 function thumbHtml(o) {
-  if (o.image) return `<div class="thumb">${photoLayers(o.image)}</div>`;
+  const image=o.image||(o.purchasedAtStore&&listPhoto(o,o.purchasedAtStore));
+  if (image) return `<div class="thumb">${photoLayers(image)}</div>`;
   return `<div class="thumb"><span class="ph">${firstLetter(o.name)}</span></div>`;
 }
 const bigPicHtml = o => o.image
@@ -6566,10 +6566,11 @@ function purchaseEditor(rows,options={}){
     const q=s=>row.querySelector(s);
     const choices=rows.filter(y=>y!==x&&lineFor(y)&&!written(y)&&!y.saved);
     const item=selectedProduct(x);
+    const picture=product=>listPhoto(line&&!isReplacement(x)?line:x,store)||product?.image;
     const cats=CATS.map(c=>`<option value="${c}">${esc(CAT_LABEL(c))}</option>`).join('');
     const request=line?('Requested · '+(isEgg(line)?(line.qty||1)+' egg'+(+line.qty>1?'s':''):line.qty||'1')+' · '+destinationName(line.store)):'';
     row.innerHTML=`<div class="checkout-food"><input type="checkbox" data-i="${i}" aria-label="Include ${esc(x.name)}" ${x.include?'checked':''}>
-        ${thumbHtml({name:x.name,image:item?.image})}<div><strong>${esc(x.name||'Another item')}</strong><small>${esc(request)}</small></div></div>
+        ${thumbHtml({name:x.name,image:picture(item)})}<div><strong>${esc(x.name||'Another item')}</strong><small>${esc(request)}</small></div></div>
       <p class="receipt-stock note"></p><div class="link-slot"></div>
       ${x.notice?`<p class="notice">${esc(x.notice)}</p>`:''}
       ${x.evidence?.length?`<p class="scan-hit">${esc(x.evidence.map(source=>source+(x.counts?.[source]?' · '+x.counts[source]:'')).join(' / '))}</p>`:''}
@@ -6718,7 +6719,7 @@ function purchaseEditor(rows,options={}){
       include.setAttribute('aria-label','Include '+(x.name||'another item'));
       const product=selectedProduct(x);
       q('strong').textContent=x.name||'Another item';
-      const thumb=q('.thumb');if(thumb)thumb.outerHTML=thumbHtml({name:x.name,image:product?.image});
+      const thumb=q('.thumb');if(thumb)thumb.outerHTML=thumbHtml({name:x.name,image:picture(product)});
       x.cat=product?.cat||guessCat(x.name);cat.value=x.cat;
       x.unit=eggBox(x)?'24':'1';x.unclear=false;
       if(!x.locEdited)loc.value=x.loc=exactProduct(x.name)?.lastLoc||defaultLoc(x.cat);
@@ -7034,8 +7035,8 @@ function manualSheet() { document.getElementById('dlg').dataset.newId=uid();
    need identifying once. This is the browsable face of that memory —
    it gets bigger and smarter the more the house gets used. */
 function viewCatalog(app) {
-  const total = catalogList(CAT_PRODUCT).length;
-  app.appendChild(el(`<h1>Your catalog.</h1><p class="note" style="margin:0 0 12px"><b>${total}</b> remembered foods from receipts, barcodes and manual entries. Tap a food to buy it again or put a new purchase away. Stock labels come from your current inventory.</p>`));
+  const total = profileProducts().length;
+  app.appendChild(el(`<h1>Your catalog.</h1><p class="note" style="margin:0 0 12px"><b>${total}</b> products from past lists, receipts, barcodes and manual entries. Tap a food to buy it again or put a new purchase away. Stock labels come from your current inventory.</p>`));
 
   if (!total) {
     app.appendChild(el(`<div class="empty">
@@ -7055,10 +7056,16 @@ function viewCatalog(app) {
   if (S.cq) { sb.focus(); sb.setSelectionRange(sb.value.length, sb.value.length); }
 }
 
+function profileProducts(index=productIndex(true)){
+  const rows=catalogList(CAT_PRODUCT).slice();
+  for(const p of index.products.values())if(p.checkedStores?.size&&!p.records.length)rows.push(p);
+  return rows;
+}
 function paintCatalog(box) {
   if (!box) return;
   box.innerHTML = '';
-  let list = catalogList(CAT_PRODUCT);
+  const index=productIndex(true);
+  let list = profileProducts(index);
   if (S.cq?.trim()) {
     list = list
       .map(c => ({ c, s: Math.max(fuzzyScore(S.cq, c.name), fuzzyScore(S.cq, c.brand || '') * 0.9) }))
@@ -7070,22 +7077,22 @@ function paintCatalog(box) {
     return box.appendChild(el(`<div class="empty"><div class="ei">${icon('search', 34)}</div><div class="big">No match for "${esc(S.cq)}"</div>
       <div class="sub">It's not in the scan memory yet. Scan it once and it's yours forever.</div></div>`));
   }
-  const index=productIndex();
   list.forEach(c => {
-    const sub = c.brand ? esc(c.brand) : CAT_LABEL(c.cat || 'other');
+    const sub = c.checkedStores?'From past lists':c.brand ? esc(c.brand) : CAT_LABEL(c.cat || 'other');
     const product=index.find(c);
+    const image=product?catalogPicture(product,shopDestination()).photo:c.image;
     const stock = product?.live.length
       ? '<span class="stamp" style="--rail:var(--fresh)">IN STOCK</span>'
       : '<span class="qty">'+esc(product?.stock.text||'Check stock')+'</span>';
     const row = el(`<div class="item">
-      ${thumbHtml(c)}
+      ${thumbHtml({name:c.name,image})}
       <div class="body" data-a="info" style="cursor:pointer">
         <div class="nm">${esc(c.name)}</div>
         <div class="meta"><span class="qty">${sub}</span>${stock}</div>${product?.live.length?`<span class="food-place">${esc(product.stock.text)}</span>`:''}
       </div>
       <div class="act"><button class="plus" data-a="add" aria-label="View ${esc(c.name)} options">${icon('plus',17)}</button></div>
     </div>`);
-    const img = c.image && row.querySelector('.thumb img');
+    const img = image && row.querySelector('.thumb img');
     if (img) img.onerror = () => { img.parentNode.innerHTML = `<span class="ph">${firstLetter(c.name)}</span>`; };
     row.querySelector('[data-a=add]').onclick = () => product?productDetails(product,shopDestination()):restockSheet(c);
     row.querySelector('[data-a=info]').onclick = row.querySelector('[data-a=add]').onclick;
@@ -7539,12 +7546,232 @@ function checkedLines(store) {
   }
   return found;
 }
+// Photos for requests and imported checkmarks have no purchase or stock
+// semantics. Keep them out of product matching, ranking and checkout IDs.
+function listPhotoKey(row,store=row.store||''){
+  return JSON.stringify([store,productName(row.name),productCode(row),productName(row.brand)]);
+}
+function listPhotoRecord(row,store){
+  const key=listPhotoKey(row,store);
+  return S.catalog.find(c=>c.kind==='list-photo'&&c.photoKey===key);
+}
+function listPhoto(row,store){
+  const c=listPhotoRecord(row,store);
+  return !c?.deleted&&/^data:image\/jpeg;base64,/.test(c?.photo||'')?c.photo:null;
+}
+function listPhotoButton(row,store,existing=null){
+  const btn=el(`<button type="button" class="shop-photo-button" aria-label="List photo for ${esc(row.name)}"></button>`);
+  const image=listPhoto(row,store)||existing;
+  const fallback=()=>{btn.innerHTML=icon('camera',19)};
+  if(image){
+    const img=new Image();img.className='list-product';img.alt='';img.loading='lazy';
+    img.onerror=fallback;img.src=image;btn.append(img);
+  }else fallback();
+  btn.onclick=()=>editListPhoto(row,store,existing);
+  return btn;
+}
+function editListPhoto(row,store,existing=null){
+  const dlg=document.getElementById('dlg'),key=listPhotoKey(row,store);
+  const initial=listPhotoRecord(row,store);
+  const current=listPhoto(row,store);
+  const shared=window.CloudKitchen?.active?.mode==='household';
+  const label=[row.name,row.brand,productCode(row)].filter(Boolean).join(' · ');
+  dlg.innerHTML=`<div class="photo-editor">
+    <div class="eyebrow">${esc(destinationName(store))} · List photo</div>
+    <h1>${esc(label)}</h1>
+    <div class="photo-preview"></div>
+    <p class="note">${current&&initial?.similar?"Similar photo · Brand or package may vary. ":""}${shared?'Your household will see this photo. ':''}For this product at ${esc(destinationName(store))} only. Quantities and purchases stay the same.</p>
+    <input type="file" accept="image/*" hidden>
+    <p class="note" role="status"></p>
+    <button class="btn cold" data-a="choose">${current||existing?'Change photo':'Choose photo'}</button>
+    <button class="btn cold" data-a="save-photo" hidden>Save photo</button>
+    <button class="btn ghost" data-a="clear-photo" ${current?'':'hidden'}>Remove list photo</button>
+    <button class="btn ghost" data-a="cancel">Cancel</button>
+    </div>`;
+  const root=dlg.querySelector('.photo-editor'),q=s=>root.querySelector(s);
+  const preview=q('.photo-preview'),file=q('input'),status=q('[role=status]');
+  const choose=q('[data-a=choose]'),save=q('[data-a=save-photo]'),clear=q('[data-a=clear-photo]');
+  let chosen=null,saving=false;
+  function show(url){
+    preview.replaceChildren();
+    if(url){const img=new Image();img.src=url;img.alt=label;preview.append(img)}
+    else preview.innerHTML=icon('camera',40);
+  }
+  show(current||existing);
+  q('[data-a=cancel]').onclick=()=>dlg.close();
+  choose.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const f=file.files?.[0];file.value='';
+    if(!f||saving)return;
+    choose.disabled=save.disabled=clear.disabled=true;
+    chosen=null;save.hidden=true;clear.hidden=!current;show(current||existing);
+    status.textContent='Preparing photo…';
+    try{
+      if(!f.type.startsWith('image/')||f.type==='image/svg+xml')throw Error();
+      const url=await photoURL(f,420);
+      if(!url||url.length>450000)throw Error();
+      chosen=url;show(url);status.textContent='';
+      save.hidden=false;clear.hidden=true;choose.textContent='Choose another';choose.className='btn ghost';
+    }catch{status.textContent='Couldn’t read that photo. Try a different image.'}
+    finally{choose.disabled=save.disabled=clear.disabled=false}
+  };
+  function repaint(){
+    const list=document.getElementById('shoplist');
+    if(list){
+      const open=[...list.querySelectorAll('.purchased-fold')].map(f=>f.open);
+      paintShopping(list);
+      list.querySelectorAll('.purchased-fold').forEach((f,i)=>f.open=!!open[i]);
+    }else if(S.view==='cat')paintCatalog(document.getElementById('catlist'));
+    else if(S.shopMode==='catalog'){
+      const y=scrollY;render();window.scrollTo({top:y,behavior:'instant'});
+    }else document.querySelector('.checked-list[open]')?.dispatchEvent(new Event('listchange'));
+  }
+  async function apply(photo){
+    if(saving||!dlg.open||!root.isConnected)return;
+    saving=true;
+    const stop=e=>e.preventDefault();
+    dlg.addEventListener('cancel',stop);
+    const controls=[...dlg.querySelectorAll('button')];
+    controls.forEach(b=>b.disabled=true);
+    try{
+      const id=initial?.id||await listPhotoId(key);
+      const latest=row.id?S.shopping.find(s=>s.id===row.id&&!s.deleted):null;
+      const valid=row.id?latest&&(latest.store||'')===store&&listPhotoKey(latest,store)===key:
+        [...checkedLines(store).values()].some(name=>listPhotoKey({name},store)===key);
+      if(!valid||initial!==listPhotoRecord(row,store)||S.catalog.some(c=>c.id===id&&c!==initial)){
+        status.textContent='This entry changed. Reopen it to choose a photo.';return;
+      }
+      const rec=await saveCatalog({...initial,id,
+        kind:'list-photo',photoKey:key,photo,similar:false,deleted:!photo});
+      dlg.close();repaint();
+      toast(photo?'List photo saved':'List photo removed',async()=>{
+        if(listPhotoRecord(row,store)!==rec)return toast('The photo changed. Reopen it to review.');
+        try{await saveCatalog({...rec,photo:current,similar:!!initial?.similar,deleted:!current});repaint()}
+        catch{toast('Could not undo. Check the saved photo.')}
+      });
+    }catch{status.textContent='Couldn’t save the photo. Try again.'}
+    finally{saving=false;dlg.removeEventListener('cancel',stop);controls.forEach(b=>b.disabled=false)}
+  }
+  save.onclick=()=>{if(chosen)apply(chosen)};
+  clear.onclick=async()=>{if(await confirmed({title:'Remove this list photo?',yes:'Remove photo',danger:true}))apply(null)};
+  dlg.showModal();
+}
+
+async function listPhotoId(key){
+  if(!window.crypto?.subtle)return 'list-photo:'+uid();
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  return 'list-photo:'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+// A photo pack is additive. It cannot import requests, stock, links or IDs.
+function listPhotoImport(store){
+  const dlg=document.getElementById('dlg'),dest=destinationName(store);
+  dlg.innerHTML=`<div class="photo-editor">
+    <div class="eyebrow">${esc(dest)} · List photos</div>
+    <h1>Add list photos</h1>
+    <p class="note">Choose a Stocked photo file (.json). Review matches to your list and checked items before saving. Existing photos stay in place.</p>
+    <input type="file" accept=".json,application/json" hidden>
+    <button class="btn ghost" data-a="choose">Choose photo file</button>
+    <p class="note" role="status"></p>
+    <div class="photo-matches"></div>
+    <button class="btn cold" data-a="save-photos" hidden></button>
+    <button class="btn ghost" data-a="cancel">Cancel</button>
+    </div>`;
+  const root=dlg.querySelector('.photo-editor'),q=s=>root.querySelector(s);
+  const file=q('input'),choose=q('[data-a=choose]'),save=q('[data-a=save-photos]'),cancel=q('[data-a=cancel]');
+  const status=q('[role=status]'),matches=q('.photo-matches');
+  const shared=window.CloudKitchen?.active?.mode==='household';
+  let entries=[],busy=false;
+  function available(){
+    const names=new Map(),blocked=new Set(),products=productIndex();
+    const add=row=>{
+      const name=productName(row.name);
+      if(productCode(row)||row.brand||row.image||products.find(row)?.image||listPhotoRecord(row,store))blocked.add(name);
+      else names.set(name,{name:row.name});
+    };
+    for(const row of S.shopping)if(activeLine(row)&&(row.store||'')===store)add(row);
+    for(const name of checkedLines(store).values())add({name});
+    for(const name of blocked)names.delete(name);
+    return names;
+  }
+  function update(){
+    const n=entries.filter(e=>e.check.checked).length;
+    save.textContent='Save '+n+' list photo'+(n===1?'':'s');
+    save.disabled=!n;save.hidden=!entries.length;
+  }
+  choose.onclick=()=>file.click();
+  cancel.onclick=()=>dlg.close();
+  file.onchange=async()=>{
+    const source=file.files?.[0];file.value='';
+    if(!source||busy)return;
+    choose.disabled=true;entries=[];matches.replaceChildren();update();
+    status.textContent='Checking photos…';
+    try{
+      if(source.size>12*1024*1024)throw Error();
+      const data=JSON.parse(await source.text());
+      if(data.format!=='stocked-list-photos/1'||!Array.isArray(data.photos)||data.photos.length>200)throw Error();
+      if(data.store!==dest){status.textContent='Choose a photo file for '+dest+'.';return}
+      const names=available();
+      for(const part of data.photos){
+        if(!root.isConnected||!dlg.open)return;
+        if(typeof part?.name!=='string'||typeof part.photo!=='string'||part.photo.length>450000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(part.photo))continue;
+        const name=productName(part.name),row=names.get(name);
+        if(!row)continue;
+        const img=new Image();img.src=part.photo;img.alt='';
+        try{await img.decode()}catch{continue}
+        if(img.naturalWidth>640||img.naturalHeight>640)continue;
+        // Store only decoded pixels. Do not share hidden JPEG metadata.
+        const canvas=document.createElement('canvas');
+        canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+        canvas.getContext('2d').drawImage(img,0,0);
+        const photo=canvas.toDataURL('image/jpeg',0.85);
+        if(!photo.startsWith('data:image/jpeg;base64,')||photo.length>450000)continue;
+        const similar=part.similar!==false;
+        const label=el('<label><input type="checkbox" checked><span>'+esc(row.name)+(similar?'<small>Similar photo</small>':'')+'</span></label>');
+        const check=label.querySelector('input');check.after(img);check.onchange=update;
+        matches.append(label);names.delete(name);
+        const key=listPhotoKey(row,store);
+        entries.push({name,check,rec:{id:await listPhotoId(key),kind:'list-photo',photoKey:key,photo,similar,deleted:false}});
+      }
+      status.textContent=entries.length?entries.length+' matches · '+(data.photos.length-entries.length)+' skipped. '+(shared?'Your household will see selected photos. ':'')+'Similar photos may show another brand or size.':'No new matching photos for '+dest+'.';
+      update();
+    }catch{status.textContent='Choose a valid Stocked photo file, up to 12 MB.';entries=[];matches.replaceChildren();update()}
+    finally{choose.disabled=false}
+  };
+  save.onclick=async()=>{
+    if(busy)return;
+    const back=dlg.querySelector('#dlgBack');
+    if(back)back.disabled=true;
+    busy=true;save.disabled=choose.disabled=cancel.disabled=true;
+    const stop=e=>e.preventDefault();dlg.addEventListener('cancel',stop);
+    const chosen=entries.filter(e=>e.check.checked);
+    entries.forEach(e=>e.check.disabled=true);
+    let saved=0;
+    try{
+      for(const {name,rec} of chosen){
+        if(destinationName(store)!==dest||!available().has(name)||S.catalog.some(c=>c.id===rec.id))continue;
+        await saveCatalog(rec);saved++;
+        status.textContent='Saved '+saved+' of '+chosen.length;
+      }
+      matches.replaceChildren();save.hidden=choose.hidden=true;
+      status.textContent='Saved '+saved+' list photos. '+(chosen.length-saved)+' skipped. '+(shared?'Check cloud status before closing Stocked.':'');
+      cancel.textContent='Done';
+      const list=document.getElementById('shoplist');
+      if(list)paintShopping(list);
+    }catch{
+      status.textContent='Saved '+saved+' photos. Retry to add the rest.';
+      save.disabled=choose.disabled=false;
+      entries.forEach(e=>e.check.disabled=false);
+    }finally{busy=false;cancel.disabled=false;if(back)back.disabled=false;dlg.removeEventListener('cancel',stop)}
+  };
+  dlg.showModal();
+}
+
 function showCheckedList(app,store) {
   const names=[...checkedLines(store).values()];
   if(!names.length)return;
   const fold=el(`<details class="recipe-extras checked-list">
     <summary>Checked off · ${names.length}</summary>
-    <p class="note">From your pasted lists. Tap + to add an item to ${esc(storeName(store)||'General')}.</p>
+    <p class="note">Tap a picture or camera to edit the photo. Tap a name or + to add it to ${esc(storeName(store)||'General')}.</p>
     <input type="search" placeholder="Search checked items" aria-label="Search checked items" autocomplete="off">
     <div class="checked-results"></div></details>`);
   const input=fold.querySelector('input'),results=fold.querySelector('.checked-results');
@@ -7556,7 +7783,7 @@ function showCheckedList(app,store) {
       if(q&&!norm(name).includes(q))continue;
       const on=listed(name);
       const row=el(`<button type="button" class="checked-entry" ${on?'disabled':''} aria-label="${on?'Already listed':'Add back'} · ${esc(name)}">
-        <span aria-hidden="true">✓</span><span>${esc(name)}</span><span aria-hidden="true">${on?'Listed':'+'}</span></button>`);
+        <span>${esc(name)}</span><span aria-hidden="true">${on?'Listed':'+'}</span></button>`);
       row.onclick=async()=>{
         if(listed(name))return draw();
         row.disabled=true;
@@ -7570,7 +7797,7 @@ function showCheckedList(app,store) {
           const list=document.getElementById('shoplist');
           if(list)paintShopping(list);
           else {
-            const current=productIndex();
+            const current=productIndex(true);
             document.querySelectorAll('.request-product').forEach(b=>{
               const p=current.products.get(b.dataset.product);if(p)b.refreshRequest(p);
             });
@@ -7579,7 +7806,9 @@ function showCheckedList(app,store) {
           requestToast(line);
         }catch{row.disabled=false;toast('Couldn’t add this item. Try again.');}
       };
-      results.appendChild(row);
+      const pair=el('<div class="checked-with-photo"></div>');
+      pair.append(listPhotoButton({name},store),row);
+      results.appendChild(pair);
     }
     if(!results.childElementCount)results.textContent='No matching checked items.';
   }
@@ -7696,7 +7925,7 @@ function pasteShoppingList(store) {
    Old named records can follow one unique scan, never an ambiguous one. */
 const productName = name => String(name||'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
 const productCode = row => String(row?.barcode || (row?.kind==='product' && /^\d{6,18}$/.test(row.id) ? row.id : ''));
-function productIndex() {
+function productIndex(includeChecked=false) {
   const products = new Map(), codes = new Map(), brands = new Map();
   const catalog=S.catalog.filter(c=>!c.deleted && c.name && catKind(c)===CAT_PRODUCT);
   const foods=S.items.filter(i=>i.name && (!i.deleted || i.finished || i.wasted || i.goneAt));
@@ -7740,6 +7969,17 @@ function productIndex() {
     if(store && storeOf(store)&&isShop(store))p.stores.add(store);
   }
   for(const s of requests)entry(s).lines.push(s);
+  // Catalog can browse pasted names without creating purchases or stock.
+  if(includeChecked){
+    const stores=new Set(S.catalog.filter(c=>!c.deleted&&c.kind==='checked-list').map(c=>c.store));
+    for(const store of stores){
+      if(store&&(!storeOf(store)||!isShop(store)))continue;
+      for(const name of checkedLines(store).values()){
+        const p=entry({name});
+        (p.checkedStores ||= new Set()).add(store);
+      }
+    }
+  }
   const now=Date.now();
   for(const p of products.values()){
     // Only confirmed trips have an event id. Old count/buys also included
@@ -7812,7 +8052,7 @@ function shoppingAction(p,store,compact=false) {
   }
   update(p);
   button.onclick=async()=>{
-    const existing=requestedHere(productIndex().products.get(p.id)||p,store);
+    const existing=requestedHere(productIndex(!!p.checkedStores).products.get(p.id)||p,store);
     if(existing)return shoppingToPantry(existing);
     // A new destination must take effect immediately, even during a slow
     // save. Hold only this product until the other-store check has evidence.
@@ -7820,7 +8060,7 @@ function shoppingAction(p,store,compact=false) {
     if(requestWrites.has(k))return;
     requestWrites.add(k);button.disabled=true;
     try {
-      const current=productIndex().products.get(p.id);
+      const current=productIndex(!!p.checkedStores).products.get(p.id);
       if(!current || requestedHere(current,store) || (store&&!storeOf(store)))return;
       const other=elsewhere(current,store);
       if(other && !await confirmed({always:true,title:'Also add to '+dest+'?',body:esc(current.name+' · '+other)+'. Both requests will stay on their lists.',yes:'Add to '+dest}))return;
@@ -7830,7 +8070,7 @@ function shoppingAction(p,store,compact=false) {
     finally{
       requestWrites.delete(k);
       document.querySelector('.checked-list[open]')?.dispatchEvent(new Event('listchange'));
-      const next=productIndex().products.get(p.id);
+      const next=productIndex(!!p.checkedStores).products.get(p.id);
       if(next)document.querySelectorAll('.request-product').forEach(b=>{
         if(b.dataset.product===p.id)b.refreshRequest(next);
       });
@@ -7847,10 +8087,34 @@ function refreshListCount(){
   const count=document.getElementById('shop-count');
   if(count)count.textContent=S.shopping.filter(s=>!s.deleted&&!s.done&&((s.store||'')===(S.store||'') || (!S.store&&S.allStores&&isShop(s.store)&&S.shopMode==='list'))).length;
 }
+function previousList(p){
+  return p.checkedStores?.size&&!p.records.length&&!p.live.length&&!p.past.length;
+}
+function catalogPicture(p,store){
+  if(p.image)return {photo:p.image};
+  const dest=previousList(p)&&p.checkedStores.size===1&&!p.lines.some(s=>(s.store||'')===store)?[...p.checkedStores][0]:store;
+  const row=previousList(p)?{name:p.name}:p;
+  const photo=listPhoto(row,dest);
+  return {photo,dest,similar:photo&&listPhotoRecord(row,dest)?.similar};
+}
 function productDetails(p,store){
   const dlg=document.getElementById('dlg');
   dlg.innerHTML=`<div class="eyebrow">At home · ${esc(p.stock.text)}</div><h1>${esc(p.name)}</h1><div class="batch-list"></div>`;
   const box=dlg.querySelector('.batch-list');
+  const picture=catalogPicture(p,store);
+  if(picture.photo)box.append(el(`<img class="catalog-detail-photo" alt="" src="${esc(picture.photo)}">`));
+  if(picture.similar)box.append(el('<p class="note">Similar photo · Brand or package may vary.</p>'));
+  if(previousList(p)){
+    const origin=[...p.checkedStores].map(destinationName).join(', ');
+    box.append(el('<p class="note">From past lists · '+esc(origin)+'. Check what’s at home before buying.</p>'));
+    const source=picture.dest??(p.checkedStores.has(store)?store:p.checkedStores.size===1?[...p.checkedStores][0]:null);
+    const line=p.lines.find(s=>(s.store||'')===source);
+    if(source!=null&&(p.checkedStores.has(source)||line)){
+      const edit=el('<button class="text-act">'+(picture.photo?'Edit':'Add')+' list photo · '+esc(destinationName(source))+'</button>');
+      edit.onclick=()=>{dlg.close();editListPhoto(line||{name:p.name},source)};
+      box.append(edit);
+    }
+  }
   const request=shoppingAction(p,store);
   const stock=el('<button class="btn ghost" data-a="add-stock">Add to inventory</button>');
   stock.onclick=()=>restockSheet({... (p.records[0]||{name:p.name,cat:p.cat,image:p.image,brand:p.brand,barcode:p.barcode,lastLoc:p.live[0]?.loc,packSize:p.packSize}),unit:p.unit});
@@ -7874,8 +8138,8 @@ function productDetails(p,store){
 function shopBrowser(app,store,mode){
   const home=mode==='home', pref=home?'atHomeView':'browseView';
   const state=(S.browse ||= {})[mode] ||= {q:'',place:'all',sort:'popular',closed:new Set()};
-  const index=productIndex(), dest=destinationName(store);
-  const products=[...index.products.values()].filter(p=>home?p.live.length:p.records.length||p.live.length||p.past.length);
+  const index=productIndex(!home), dest=destinationName(store);
+  const products=[...index.products.values()].filter(p=>home?p.live.length:p.records.length||p.live.length||p.past.length||p.checkedStores?.size);
   const names=new Set(), repeated=new Set();
   for(const p of products){
     const n=productName(p.name);
@@ -7907,7 +8171,7 @@ function shopBrowser(app,store,mode){
       (!family || p.live.some(i=>family.includes(i.loc)))&&
       (!q || [p.name,p.brand,p.barcode,...p.records.flatMap(c=>c.aliases||[]),...p.live.map(i=>locationPath(i.loc))].some(x=>x&&x.toLowerCase().includes(q))||fuzzyHit(q,p.name,.55)));
     const alpha=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true});
-    rows.sort(!home && state.sort!=='az'?(a,b)=>b.score-a.score||b.last-a.last||alpha(a,b):alpha);
+    rows.sort(!home && state.sort!=='az'?(a,b)=>Number(!!previousList(a))-Number(!!previousList(b))||b.score-a.score||b.last-a.last||alpha(a,b):alpha);
     results.replaceChildren();
     const action=el(`<div class="browse-total"><span role="status">${rows.length} ${rows.length===1?'product':'products'}</span>${grid?'':`<span>Add to ${esc(dest)}</span>`}</div>`);
     if(!grid||!rows.length)results.append(action);
@@ -7922,19 +8186,21 @@ function shopBrowser(app,store,mode){
       }else results.append(cards);
       for(const p of items){
         const other=elsewhere(p,store);
-        const label=[p.name,p.brand,p.barcode,p.stock.text,other].filter(Boolean).join(' · ');
+        const label=[p.name,p.brand,p.barcode,p.stock.text,previousList(p)?'From past lists':'',other].filter(Boolean).join(' · ');
+        const picture=catalogPicture(p,store).photo;
         const card=el(`<article class="shop-product">
           <button class="product-info" aria-label="${esc(label)}">
-            <span class="product-photo">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}</span>
+            <span class="product-photo">${picture?`<img src="${esc(picture)}" alt="" loading="lazy">`:''}</span>
             <span class="product-copy"><strong>${esc(p.name)}</strong>
               ${p.barcode&&repeated.has(productName(p.name))?'<span>Barcode · '+esc(p.barcode)+'</span>':''}
               ${p.brand&&!productName(p.name).includes(productName(p.brand))?`<span>${esc(p.brand)}</span>`:''}
               <span class="product-stock ${p.stock.state}">${esc(p.stock.text)}${p.live.length>1?' ›':''}</span>
+              ${previousList(p)?`<span>From past lists</span>`:''}
               ${other?`<span class="other-list">${esc(other)}</span>`:''}
             </span></button></article>`);
         const photo=card.querySelector('.product-photo');
         const fallback=()=>{photo.textContent=firstLetter(p.name);photo.classList.add('no-photo')};
-        if(!p.image)fallback();else photo.firstChild.onerror=fallback;
+        if(!picture)fallback();else photo.firstChild.onerror=fallback;
         card.querySelector('.product-info').onclick=()=>productDetails(p.household||p,store);
         card.append(shoppingAction(p,store,!grid));cards.append(card);
       }
@@ -7956,13 +8222,14 @@ function shopBrowser(app,store,mode){
       }
       group(rows.filter(p=>!grouped.has(p)),'other','Check location');
     }else if(state.sort==='store'){
-      for(const s of storeList().filter(s=>isShop(s.id)))group(rows.filter(p=>p.stores.has(s.id)),s.id,s.name);
-      group(rows.filter(p=>!p.stores.size),'none','No store recorded');
+      for(const s of [...storeList().filter(s=>isShop(s.id)),{id:'',name:'General'}])
+        group(rows.filter(p=>p.stores.has(s.id)||p.checkedStores?.has(s.id)),s.id,s.name);
+      group(rows.filter(p=>!p.stores.size&&!p.checkedStores?.size),'none','No store recorded');
     }else group(rows);
     if(!rows.length){
       results.append(el(`<p class="empty">${products.length?'No matches.':home?'Nothing recorded at home yet.':'Your catalog grows when you add food or put shopping away.'}</p>`));
       const next=el(`<button class="btn ghost">${products.length?'Clear filters':'Add food to Inventory'}</button>`);
-      next.onclick=products.length?()=>{search.value=state.q='';if(home)select.value=state.place='all';state.low=false;filter.setAttribute('aria-pressed','false');draw()}:addFoodChooser;
+      next.onclick=products.length?()=>{search.value=state.q='';search.dispatchEvent(new Event('input'));if(home)select.value=state.place='all';state.low=false;filter.setAttribute('aria-pressed','false');draw()}:addFoodChooser;
       results.append(next);
     }
   }
@@ -7980,17 +8247,9 @@ function shopBrowser(app,store,mode){
     if(checked){
       results.after(checked);
       checked.classList.add('catalog-checked');
-      if(!products.length)checked.open=true;
-      const field=checked.querySelector('input');
-      const syncHistory=()=>{
-        field.value=search.value;
-        const match=[...checkedLines(store).values()].some(n=>norm(n).includes(norm(search.value)));
-        checked.open=(!products.length&&!search.value)||(!!search.value&&match&&!state.low);
-        if(checked.open)results.before(checked);else results.after(checked);
-        field.dispatchEvent(new Event('input'));
-      };
-      search.addEventListener('input',syncHistory);
-      if(search.value)syncHistory();
+      // Results already include imported names. Don't duplicate a search.
+      const syncHistory=()=>{checked.hidden=!!search.value;if(checked.hidden)checked.open=false};
+      search.addEventListener('input',syncHistory);syncHistory();
     }
   }
 }
@@ -8567,15 +8826,16 @@ function shopRow(s, box, flash = false) {
     : product?.live.some(i=>freshness(i).left<0)?'<span class="tag low">Check dates</span>':'';
   const row = el(`<div class="item srow${s.done ? ' done' : ''}${flash ? ' added' : ''}">
     <button class="cbx" data-a="chk" aria-label="${s.done ? 'Return to list' : 'Add to cart'} · ${esc(s.name)}">${s.done ? icon('check', 16) : ''}</button>
-    ${image?`<img src="${esc(image)}" alt="" loading="lazy" class="list-product">`:`<span class="list-product no-photo" aria-hidden="true">${firstLetter(s.name)}</span>`}<button type="button" data-a="details" class="body" aria-label="${s.done && !s.inCart ? 'Return to list' : 'Purchase options for'} ${esc(s.name)}"><div class="nm">${esc(shownName(s))} <span class="qty">${esc(purchaseLabel(s)||(isShop(s.store)?'×1':''))}</span></div>
+    <button type="button" data-a="details" class="body" aria-label="${s.done && !s.inCart ? 'Return to list' : 'Purchase options for'} ${esc(s.name)}"><div class="nm">${esc(shownName(s))} <span class="qty">${esc(purchaseLabel(s)||(isShop(s.store)?'×1':''))}</span></div>
       ${shownName(s) !== s.name ? `<div class="orig">${esc(s.name)}</div>` : ''}
       ${st || s.price ? `<div class="meta">${st || ''}${s.price ? `<span class="tag price">$${Number(s.price).toFixed(2)}</span>` : ''}</div>` : ''}
       ${!s.done && homeHint ? `<div class="shop-inventory-hint ${product?.stock.state==='out'?'known-out':''}">At home: ${esc(homeHint)}</div>` : ''}
       ${s.sourceName ? `<div class="shop-inventory-hint">For ${esc(s.sourceName)}</div>` : ''}</button>
     <div class="act"><button data-a="del" aria-label="Remove ${esc(s.name)}">${icon('x', 16)}</button></div>
   </div>`);
-  const photo=row.querySelector('img.list-product');
-  if(photo)photo.onerror=()=>photo.replaceWith(el('<span class="list-product no-photo" aria-hidden="true">'+firstLetter(s.name)+'</span>'));
+  const details=row.querySelector('[data-a=details]');
+  if(isShop(s.store))details.before(listPhotoButton(s,s.store||'',image));
+  else details.before(el('<span class="list-product no-photo" aria-hidden="true">'+firstLetter(s.name)+'</span>'));
   row.querySelector('[data-a=chk]').onclick = () => { tap(); toggleCart(s, box); };
   row.querySelector('[data-a=details]').onclick = () => s.done && !s.inCart
     ? toggleCart(s, box) : shoppingToPantry(s, () => paintShopping(box));
@@ -8606,7 +8866,8 @@ function shopTile(s, box, flash = false) {
   const t = tileEl({
     name: s.name+' '+(purchaseLabel(s)||'×1')+(s.sourceName?' · '+s.sourceName:''),
     meta,
-    image: s.image || known?.image || null,
+    image: listPhoto(s) || s.image || known?.image || null,
+    onTap: isShop(s.store)?()=>editListPhoto(s,s.store||'',s.image||known?.image):null,
     emoji: firstLetter(s.name),
     badge: !store && s.store ? esc(storeName(s.store)) : '',
     checked: !!s.done,
@@ -8688,7 +8949,9 @@ function paintShopping(box, flashId = '') {
   if(isShop(store)){
     const map=el('<button class="btn ghost sm" data-a="map">'+(store?'Store map':S.allStores?'General only':'Show all stores')+'</button>');
     map.onclick=()=>{if(store)S.shopMap=true;else S.allStores=!S.allStores;render()};
-    tools.querySelector('.trip-actions').append(map);
+    const photos=el('<button class="btn ghost sm" data-a="list-photos">Import list photos</button>');
+    photos.onclick=()=>listPhotoImport(store);
+    tools.querySelector('.trip-actions').append(map,photos);
   }
   strip.append(tools);
   box.append(strip);

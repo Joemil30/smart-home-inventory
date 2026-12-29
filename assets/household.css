@@ -441,3 +441,21 @@ header #title .shop-destination{font:inherit;width:auto;max-width:100%;text-over
 #dlg .request-choice{display:block;color:var(--cold);padding:10px 12px;border-radius:12px;background:var(--cold-soft);margin:10px 0;font-size:.9rem;font-weight:600}
 #dlg .request-choice select{display:block;min-height:46px;margin-top:5px;max-width:100%;font-size:1rem;text-overflow:ellipsis}
 #dlg .purchase-editor .receipt-match:not(:empty){line-height:1.4}
+
+/* List photography has its own tap area, separate from cart and add-back. */
+#app .shop-photo-button{display:grid;place-items:center;flex:0 0 44px;min-height:44px;margin:0;padding:0;background:var(--fog);border:0;border-radius:9px;color:var(--vapor);overflow:hidden}
+#app .shop-photo-button:has(img){background:white}
+#app .checked-with-photo{display:flex;align-items:center;gap:10px}
+#app .checked-with-photo .checked-entry{flex:1;min-width:0}
+#app .checked-with-photo .list-product{width:44px;height:44px}
+#dlg .photo-editor [hidden],#dlg .photo-editor [role=status]:empty{display:none}
+.photo-editor h1{font-size:1.45rem;overflow-wrap:anywhere}
+.photo-preview{height:clamp(90px,30dvh,270px);display:grid;place-items:center;color:var(--vapor);border-radius:12px;overflow:hidden;background:var(--fog)}
+.photo-preview img{width:100%;height:clamp(90px,30dvh,270px);object-fit:contain;background:white}
+.photo-editor .btn{margin-top:6px;min-height:44px;width:100%}
+.photo-matches{max-height:40dvh;overflow:auto;overscroll-behavior:contain}
+.photo-matches label{display:flex;gap:12px;align-items:center;padding:6px 0;overflow-wrap:anywhere;text-transform:none;letter-spacing:0}
+.photo-matches label img{width:54px;height:58px;object-fit:contain;background:white;border-radius:8px}
+.photo-matches label input{width:22px;height:22px;flex:none}
+.photo-matches small{display:block;color:var(--vapor)}
+.catalog-detail-photo{display:block;margin:0 auto;width:100%;height:clamp(90px,23dvh,200px);object-fit:contain;background:white;border-radius:10px}

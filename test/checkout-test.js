@@ -44,6 +44,84 @@ const url=file?pathToFileURL(path.resolve(file)).href:'http://127.0.0.1:42710/';
   finally{await p.context().close()}
  }
  try{
+ await run('past lists in Catalog and safe batch list photos',async({p,tap,mode,act,ev,reload,close})=>{
+   const jpg=await ev(()=>{const c=document.createElement('canvas');c.width=c.height=150;return c.toDataURL('image/jpeg')});
+   const open=async()=>{
+     await tap('.list-options summary');await tap('[data-a=list-photos]');
+   };
+   const bytes=Buffer.from(jpg.split(',')[1],'base64');
+   const annotated='data:image/jpeg;base64,'+Buffer.concat([bytes.subarray(0,2),Buffer.from([255,254,0,9]),Buffer.from('private'),bytes.subarray(2)]).toString('base64');
+   const upload=store=>p.locator('.photo-editor input[type=file]').setInputFiles({name:'pack.json',mimeType:'application/json',
+     buffer:Buffer.from(JSON.stringify({format:'stocked-list-photos/1',store,photos:[
+       {name:'Coffee beans',photo:annotated},{name:'Coffee beans',photo:jpg},{name:'Pears',photo:jpg},{name:'Never listed',photo:jpg},
+       {name:'Lemons',photo:'https://example.invalid/photo.jpg'},{name:'Granola',photo:jpg}
+     ]}))});
+   const before=await ev(()=>[S.items.length,S.shopping.length,S.catalog.length]);
+   await open();await upload('Elsewhere');
+   await p.getByText('Choose a photo file for Costco.').waitFor();
+   await upload('Costco');await p.getByText('Save 3 list photos').waitFor();
+   await p.locator('.photo-matches label').last().click();
+   await p.getByText('Save 2 list photos').click();await p.getByText(/Saved 2 list photos/).waitFor();
+   await act('cancel');await close();await reload();
+   assert.deepEqual(await ev(()=>[S.items.length,S.shopping.length,S.catalog.length-2]),before);
+   assert.deepEqual(await ev(()=>[!!listPhoto({name:'Pears'},'club'),!!listPhoto({name:'Pears'},'market'),!!exactProduct('Coffee beans'),productIndex(true).find({name:'Coffee beans'}).score]),[true,false,false,0]);
+   const stored=await ev(()=>listPhoto({name:'Coffee beans'},'club'));
+   assert.equal(Buffer.from(stored.split(',')[1],'base64').includes('private'),false);
+   await open();await upload('Costco');await p.getByText('Save 1 list photo').waitFor();await act('cancel');
+   await mode('catalog');await p.fill('[aria-label="Search catalog"]','Coffee beans');
+   const coffee=p.locator('.shop-product').filter({hasText:'Coffee beans'});
+   assert.equal(await coffee.count(),1);assert.match(await coffee.innerText(),/From past lists/);
+   await coffee.locator('img').waitFor();
+   await p.selectOption('[aria-label="Sort catalog"]','store');
+   await coffee.locator('.product-info').click();
+   await p.getByText(/Similar photo · Brand/).waitFor();await tap('.batch-list .request-product');
+   await p.waitForFunction(()=>!!listedFor('Coffee beans','club'));
+   assert.equal(await ev(()=>S.items.length),before[0]);
+   await ev(()=>{document.querySelector('#dlg').close();S.view='cat';render()});
+   await p.fill('#cq','Coffee beans');
+   const profile=p.locator('#catlist .item').filter({hasText:'Coffee beans'});
+   await profile.locator('img').first().waitFor();
+   assert.equal(await profile.count(),1);
+   await profile.locator('[data-a=add]').click();
+   await p.getByText(/Similar photo · Brand/).waitFor();
+   assert.equal(await ev(()=>S.shopping.filter(s=>s.name==='Coffee beans').length),1);
+ });
+ await run('list photos keep requests, checkout and checked history separate',async({p,tap,act,ev,reload,close,check,review})=>{
+   const snapshot=()=>ev(()=>JSON.stringify([S.shopping,S.items,S.catalog.filter(c=>c.kind!=='list-photo')].map(t=>[...t].sort((a,b)=>a.id.localeCompare(b.id)))));
+   const input=p.locator('.photo-editor input');
+   const pick=async()=>{
+     await input.setInputFiles(path.resolve(__dirname,'../apple-touch-icon.png'));
+     await p.waitForSelector('[data-a=save-photo]:visible');
+   };
+   const milk='[aria-label="List photo for Whole milk"]';
+   await check('Whole milk');await tap('.purchased-fold summary');
+   const before=await snapshot();
+   await tap(milk);await pick();await act('cancel');await close();
+   assert.equal(await ev(()=>S.catalog.some(c=>c.kind==='list-photo')),false);
+   await tap(milk);
+   await input.setInputFiles({name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('bad')});
+   await p.getByText(/read that photo/).waitFor();
+   await pick();await act('save-photo');await close();
+   assert.equal(await snapshot(),before);
+   assert.deepEqual(await ev(()=>{
+     const row=S.shopping.find(s=>s.name==='Whole milk');
+     return [!!listPhoto(row),!!listPhoto(row,'market'),!!listPhoto({...row,barcode:'1234578'}),!!listPhoto({...row,brand:'Other'})];
+   }),[true,false,false,false]);
+   await review();
+   assert.ok(await ev(()=>document.querySelector('.purchase-row .thumb img')?.src===listPhoto(S.shopping.find(s=>s.name==='Whole milk'))));
+   await reload();
+   assert.equal(await snapshot(),before);
+   await tap('.checked-list summary');
+   const coffee='[aria-label="List photo for Coffee beans"]';
+   await tap(coffee);await pick();await act('save-photo');await close();
+   assert.equal(await snapshot(),before);
+   assert.equal(await ev(()=>!!listedFor('Coffee beans','club')),false);
+   await reload();await tap('.checked-list summary');
+   await p.waitForSelector(coffee+' img');
+   await tap('[aria-label="Add back · Coffee beans"]');
+   await p.waitForSelector('.srow '+coffee+' img');
+   assert.equal(await ev(()=>S.shopping.filter(s=>s.name==='Coffee beans').length),1);
+ });
  for(const route of ['single','cart','individual','dozen']){
    await run('egg conversion via '+route,async({add,tap,check,review,$,ev,reload,close})=>{
      await add('Eggs');

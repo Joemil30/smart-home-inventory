@@ -156,6 +156,16 @@ const server=http.createServer(async(req,res)=>{
       await f.page.locator('[data-s="'+shopId+'"]').click();
       eq(await f.page.evaluate(()=>S.shopping.every(s=>s.store===S.store)&&document.querySelectorAll('#shoplist .srow').length===2),true,'same Costco store and two visible groceries without reload');
     }
+    await owner.click('.list-options summary');
+    await owner.click('[data-a=list-photos]');
+    const photo=await owner.evaluate(()=>document.createElement('canvas').toDataURL('image/jpeg'));
+    await owner.locator('.photo-editor input[type=file]').setInputFiles({name:'photos.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({format:'stocked-list-photos/1',store:'Costco',photos:[{name:'Bread',photo},{name:'Apples',photo}]}))});
+    await owner.getByText('Save 2 list photos').click();
+    await owner.getByText(/Saved 2 list photos/).waitFor();
+    await owner.click('.photo-editor [data-a=cancel]');
+    await waitAll(()=>!!listPhoto({name:'Bread'},S.store)&&!!listPhoto({name:'Apples'},S.store));
+    eq(await second.evaluate(()=>[S.shopping.length,S.items.length,!!exactProduct('Bread'),!!productIndex(true).find({name:'Bread'}),productIndex(true).find({name:'Bread'}).score]),[2,1,false,true,0],'list photos reach all shoppers and checked names are browsable without purchase or stock writes');
     await fourth.fill('#sadd','Unfinished draft');
     await second.locator('[aria-label="Add to cart · Eggs"]').click();
     await waitAll(()=>S.shopping.find(s=>s.name==='Eggs')?.inCart);
@@ -199,6 +209,7 @@ const server=http.createServer(async(req,res)=>{
     await relaunched.goto(base+'/');await relaunched.waitForSelector('#cloud-kitchen-bar');
     eq(await relaunched.evaluate(()=>[CloudKitchen.active?.mode,S.shopping.length,!!document.getElementById('welcomeOverlay')]),['household',5,false],'closing and reopening restores the household without another setup');
     eq(await relaunched.evaluate(()=>S.shopping.map(s=>s.name).sort()),['Apples','Cheese','Eggs','Pears','Tomatoes'],'empty device restores the exact shared list from PostgreSQL');
+    eq(await relaunched.evaluate(()=>S.catalog.filter(c=>c.kind==='list-photo'&&c.photo).length),2,'checked and active list photos survive fresh installation and reopen');
     await replacement.context.close();
     const versions=await call(owner,'stocked_list_backups',{target:home.id});
     eq(versions[0].count,5,'owner can see automatic shopping recovery points');
@@ -221,7 +232,7 @@ const server=http.createServer(async(req,res)=>{
     await second.click('[data-mode=catalog]');
     await first.locator('.request-product').click();
     await waitAll(()=>!!listedFor(S.items[0].name,S.store));
-    eq(await second.locator('.shop-product .request-product').first().innerText(),'On Costco list','catalog reflects a shared request from At home');
+    eq(await second.locator('.shop-product').filter({has:second.getByText(productName,{exact:true})}).locator('.request-product').first().innerText(),'On Costco list','catalog reflects a shared request from At home');
     await third.click('[aria-label="Add to cart · '+productName+'"]');
     await waitAll(()=>listedFor(S.items[0].name,S.store)?.inCart);
     eq(await owner.locator('.shop-product .request-product').first().innerText(),'In cart','the other shopper sees the cart without losing their view');

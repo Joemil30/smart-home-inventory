@@ -1,6 +1,12 @@
 # Stocked handoff
 
-## Current checkpoint · v67 published · 2026-12-29
+## Current checkpoint · v68 · 2026-12-29
+
+The two Catalog entry points now include entries from checked imports. See [ADR-003](docs/ADR-003-SHOP-AND-STOCK.md). Shop supports individual list photos and a reviewed, additive import under List tools. The product, quantity, current stock and purchase record remain independent of list photography. Private files and household details stay outside the repository. No server or storage migration. Preserve the v67 snapshot and use a new cache version for any rollback.
+
+Local verification covered all 29 runner suites, interrupted mixed checkout, a 90-image synthetic import, the 11-check release rehearsal, and v67 → v68 offline upgrades in Chromium and WebKit. All 63 simulated four-member checks passed on rerun. A prior run hit the intermittent conflict read in the personal-kitchen scenario. Recheck that separately before relying on that timing. The independent product reviewer repeated search, adding a past product, two stores and Profile on mobile WebKit. The integrity reviewer retested metadata removal, disabled Back during a write, competing photos, recovery choice, draft and reload. Run the [local checks](test/README.md) before changes. Physical iPhones, adoption, supplier pack identity and simultaneous live edits remain unverified.
+
+## Previous checkpoint · v67 published · 2026-12-29
 
 The release carries the Everyday workflow into the original app. See [the release log](CHANGELOG.md), [shopping and checkout](docs/ADR-003-SHOP-AND-STOCK.md), [phone checks](test/README.md#phone-release-checks) and [release procedure](docs/RELEASE_HISTORY.md). Keep the same app address and Home Screen icon. Finish open edits, go online and tap **REFRESH** when prompted. Under App version, choose **Check for updates** to check manually. Leave existing household membership and device storage alone.
 

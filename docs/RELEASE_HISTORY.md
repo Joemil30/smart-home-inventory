@@ -15,6 +15,7 @@ Every production deployment must leave two records:
 
 | Version | Git tag / snapshot branch | Summary |
 |---|---|---|
+| [v68](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v68) | `stocked-v68` / `release/stocked-v68` | List photos, photo conflict review and past lists in Catalog |
 | [v67](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v67) | `stocked-v67` / `release/stocked-v67` | Everyday shopping, inventory, resumable checkout, pack counts and scan review |
 | [v66](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v66) | `stocked-v66` / `release/stocked-v66` | Reusable checked items by store and owner invitation shortcut |
 | [v65](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v65) | `stocked-v65` / `release/stocked-v65` | Home Screen sign-in for existing households, membership recheck after switching tabs |

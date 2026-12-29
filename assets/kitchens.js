@@ -92,7 +92,25 @@
   }
   async function conflicts(d){
     const entries=await d.all('conflicts'),node=document.getElementById('conflicts');
-    node.innerHTML=entries.length?entries.map((c,i)=>`<article class="conflict"><h3>${esc(c.local.body.name||c.local.body.title||c.local.key)}</h3><p class="note">${c.extraPackage?'Another shopper saved a different purchase. Choose this device only if you bought this extra package too. Choose cloud to keep the shared count.':'Two devices changed this record. Choose which version to keep.'} Both versions stay in recovery history.</p><details><summary>Compare versions</summary><strong>This device${c.local.deleted?' · deleted':''}</strong><pre>${esc(JSON.stringify(c.local.body,null,2))}</pre><strong>Cloud${c.remote?.deleted?' · deleted':''}</strong><pre>${esc(JSON.stringify(c.remote?.body||{},null,2))}</pre></details><div class="row"><button data-local="${i}">Use this device’s version</button><button data-remote="${i}">Use cloud version</button></div></article>`).join(''):'<p class="note">No conflicts to review.</p>';
+    const layout=entries.length?await d.get('meta','household'):null;
+    function heading(c){
+      const rec=c.local.body;
+      if(rec.kind!=='list-photo')return rec.name||rec.title||c.local.key;
+      try{
+        const [store,name,code,brand]=JSON.parse(rec.photoKey);
+        const where=store?layout?.stores?.find(s=>s.id===store)?.name:'General';
+        return [name,brand,code,where,'List photo'].filter(Boolean).join(' · ');
+      }catch{return 'List photo'}
+    }
+    function compare(version,photo){
+      const rec=version?.body;
+      if(!photo)return '<pre>'+esc(JSON.stringify(rec||{},null,2))+'</pre>';
+      if(!rec||version.deleted||rec.deleted)return '<p>Photo removed</p>';
+      if(typeof rec.photo!=='string'||rec.photo.length>450000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(rec.photo))
+        return '<p>Photo unavailable</p>';
+      return '<img alt="List photo" style="display:block;width:100%;height:150px;object-fit:contain" src="'+esc(rec.photo)+'">'+(rec.similar?'<small>Similar photo</small>':'');
+    }
+    node.innerHTML=entries.length?entries.map((c,i)=>`<article class="conflict"><h3 style="overflow-wrap:anywhere">${esc(heading(c))}</h3><p class="note">${c.extraPackage?'Another shopper saved a different purchase. Choose this device only if you bought this extra package too. Choose cloud to keep the shared count.':'Two devices changed this record. Choose which version to keep.'} Both versions stay in recovery history.</p><details><summary>Compare versions</summary><strong>This device${c.local.deleted?' · deleted':''}</strong>${compare(c.local,c.local.body.kind==='list-photo')}<strong>Cloud${c.remote?.deleted?' · deleted':''}</strong>${compare(c.remote,c.local.body.kind==='list-photo')}</details><div class="row"><button data-local="${i}">Use this device’s version</button><button data-remote="${i}">Use cloud version</button></div></article>`).join(''):'<p class="note">No conflicts to review.</p>';
     for(const side of ['local','remote'])node.querySelectorAll(`[data-${side}]`).forEach(b=>b.onclick=()=>task(async()=>{
       if(!confirm(`Use the ${side==='local'?'device':'cloud'} version? Both versions will stay in recovery history.`))return;
       await d.resolve(entries[Number(b.dataset[side])].id,side==='local');await conflicts(d);message(d.status().message+' · reopen your kitchen to load the result.');

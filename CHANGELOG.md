@@ -4,6 +4,12 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
+## v68 — Pictures and past lists
+
+- Find checked imports in Catalog, including from Profile. Search by name, browse by store and add an item back without logging a purchase. Checked off remains available.
+- Tap a shopping thumbnail or camera to view or change its photo. Review a group under List tools → Import list photos. Similar photos are identified in details. The app saves small JPEGs without source metadata. The review skips unmatched names and existing photos.
+- Each photo stays with its store and product, separate from the shopping request, stock and checkout draft. Compare competing photos under Sync & review. No backend, origin, membership or storage migration. The offline shell advances to v68.
+
 ## v67 — Everyday shopping and checkout
 
 **Release date** · 2026-12-29
