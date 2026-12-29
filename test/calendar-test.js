@@ -152,7 +152,7 @@ const server = http.createServer((q, r) => {
     const empty = (render(), !!document.querySelector('.prog'));
     for (const n of ['Milk','Bread','Eggs','Rice']) await addToList(n, '', 'cst');
     render();
-    const start = document.querySelector('.prog')?.innerText;
+    const start = !document.querySelector('.prog') && document.querySelector('.list-bar strong')?.innerText;
     const s = S.shopping.find(x => x.name === 'Bread');
     s.done = true; s.inCart = true; s.doneAt = Date.now(); await saveShopping(s);
     render();
@@ -161,7 +161,7 @@ const server = http.createServer((q, r) => {
       width: bar?.style.width, faces: document.querySelectorAll('.face').length };
   });
   ok('no progress bar on an empty list', !prog.empty);
-  ok('a fresh list reads 0 of 4', /0\/4/.test(prog.start), prog.start);
+  ok('before the trip only the to-buy count appears', /4 to buy/.test(prog.start), prog.start);
   ok('ticking one off advances it', /1\/4/.test(prog.after), prog.after);
   ok('the bar fills to match', prog.width === '25%', prog.width);
   ok('faces stay hidden until sync is actually on', prog.faces === 0, `n=${prog.faces}`);

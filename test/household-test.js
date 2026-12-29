@@ -83,8 +83,9 @@ const server=http.createServer((req,res)=>{
     await page.locator('#dlg [data-a=add]').click();
     await page.waitForFunction(()=>!document.querySelector('#dlg').open);
     await page.evaluate(()=>{S.view='shop';render();});
-    assert.ok(await page.locator('.shop-recipe').count()>0);
-    assert.match(await page.locator('#shoplist').innerText(),/At home:.*Milk/);
+    assert.equal(await page.locator('.shop-recipes').count(),0);
+    assert.match(await page.locator('#shoplist').innerText(),/For Creamy Tomato Pasta/i);
+    assert.match(await page.locator('#shoplist .srow').filter({hasText:'Milk'}).innerText(),/At home: 4 left · Pantry/);
     console.log('PASS  ingredient tabs, recipe-to-shop provenance and at-home shopping context');
     await page.evaluate(()=>showRecipeDetail({name:'Uploaded cover',ingredients:['1 egg'],steps:['Cook'],image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGx0AAAAASUVORK5CYII='}));
     await page.waitForSelector('.recipe-detail-hero.photo');
@@ -96,8 +97,9 @@ const server=http.createServer((req,res)=>{
       assert.ok(await page.evaluate(()=>document.querySelector('#dlg').scrollWidth<=document.querySelector('#dlg').clientWidth+1),'Recipe dialog overflows');
     }
     await page.locator('#dlg [data-a=c]').click();
-    await page.getByRole('button',{name:'Scan or add food',exact:true}).click();
-    assert.equal(await page.locator('.capture-option').count(),5);
+    await page.evaluate(()=>{S.view='home';render()});
+    await page.locator('.kitchen-actions [data-a=add]').click();
+    assert.equal(await page.locator('.capture-option').count(),6);
     await page.screenshot({path:path.join(dir,'capture.png')});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.capture-option')).transitionDuration),'1e-05s');

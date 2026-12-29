@@ -4,6 +4,16 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
+## v67 — Everyday shopping and checkout
+
+**Release date** · 2026-12-29
+
+- Shop opens on List. Catalog remembers products by store. At home shows the amount in each location, with the household total in the product details. Request food from Inventory or Shop and see existing requests before adding another.
+- Check a grocery, then open **Review & put away**. Use manual entry, a grocery photo, a receipt or a package date. Review conflicting counts, packs, separate expiration dates and substitutes before saving. Recognition depends on device support, settings and connectivity.
+- Return to an interrupted purchase on the same device. Confirm the missing packages after a partial save. Existing v66 carts keep their original purchase identity. A disputed extra package stays pending for review in a shared kitchen.
+- Today and Inventory show confirmed and estimated dates. Finish and Undo retain batch history. Cook checks amounts for supported ingredients and offers a separate choice of substitute.
+- Reuse the installed app and the existing device or household kitchen. The update replaces the offline shell. It leaves the database version, household identifiers, account setup and backup format unchanged. The demo kitchen and its example scans stay out of the installed app.
+
 ## v66 — Checked lists and family invitations
 
 **Release date** · 2026-12-27

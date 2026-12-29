@@ -38,6 +38,7 @@ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http:
   assert.equal(await page.locator('#catlist .item').count(),3);console.log('PASS catalog includes receipt/manual stock, excludes meals and forgotten entries');
   await page.evaluate(()=>reviewReceipt([{name:'Milk',cat:'dairy-milk',count:1},{name:'Rice',cat:'dry-pasta-rice',count:1}]));
   assert.match(await page.locator('.receipt-stock').first().innerText(),/Already at home/);
+  await page.locator('.purchase-detail summary').first().click();
   await page.locator('.rnm').first().fill('Apples');assert.equal(await page.locator('.receipt-stock').first().innerText(),'');
   await page.locator('.rnm').first().fill('Milk');
   // Simulate storage failure after the item write. Retry must repair catalog, not duplicate food.

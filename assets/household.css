@@ -181,3 +181,263 @@ button:focus-visible,summary:focus-visible {outline:3px solid var(--cold);outlin
 #app .food-place {line-height:1.45}
 #app .receipt-match label {cursor:pointer}
 #app .srow .body .nm {color:var(--frost)}
+
+/* Kitchen, shopping and recipe controls */
+.thumb{display:grid;place-items:center;position:relative;overflow:hidden;isolation:isolate;flex:none;min-width:0;min-height:0}
+.thumb>img,.attention-row .thumb>img,.item .thumb>img,.tp>img,.foodcard .top>img{display:block;position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;padding:2px;background:white}
+.missing-photo{display:grid;place-items:center;width:36px;height:36px;color:var(--vapor)}
+#app[data-view=pantry],#app[data-view=soon]{padding-top:4px}
+.inventory-finder>div,.food-line .inspect,.results-line,.food-actions,.toast.finished{display:flex;align-items:center;gap:8px}
+.inventory-finder>div{margin-bottom:7px}
+.inventory-finder input,.inventory-finder select,.inventory-finder .btn{margin:0;min-height:44px;border-radius:12px;padding:9px 10px;min-width:0}
+.inventory-finder input{flex:1}
+.inventory-finder select{flex:1;background-color:var(--fog);border:none;color:var(--frost)}
+.inventory-finder button.btn{width:auto;font-size:14px}
+.results-line,.buy-label{font-weight:600;font-size:12px;color:var(--vapor);padding:7px 0}
+#app .item.food-line{padding:4px 0;gap:2px;align-items:center;margin:0}
+.food-line .inspect{text-align:left;flex:1;min-width:0;align-self:stretch;padding:5px 0;min-height:54px;color:var(--frost)}
+#app .item.food-line .body{flex:1;display:block;min-width:0}
+#app .item.food-line .nm{display:block;line-height:1.2;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+#app .item.food-line .food-place,.date-evidence{display:block;color:var(--vapor);font-size:12px;line-height:1.4;margin-top:1px}
+.food-line .food-count{font-size:13px;color:var(--cold);font-weight:600}
+.date-evidence.close-date{color:var(--thaw)}
+#app .item.food-line .act{gap:0;flex-shrink:0}
+#app .item.food-line .act button{width:44px;height:44px;font-size:20px}
+#app .item.food-line .thumb{display:grid;width:39px;height:42px}
+#app .attention-row{min-height:66px}
+#app .attention-row .thumb{width:44px;height:48px}
+#app .more,#dlg .serving-stepper button,#dlg .recipe-detail-tabs button,.chip,#dlg .check-options button{min-height:44px;min-width:44px}
+#dlg .food-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+#dlg .food-actions .btn,#dlg .tool-btn{margin:0!important;min-height:46px;padding:10px 8px}
+#dlg .tool-btn{margin-top:8px!important}
+#dlg .adjustment{margin:10px 0}
+#dlg .edit-fields{margin:12px 0}
+#dlg .check-options{margin:8px 0;gap:6px}
+#dlg .check-options button{padding:8px 4px;font-size:14px}
+#dlg .check-food-name small{white-space:normal}
+#dlg .correction input,#dlg .correction select{min-height:44px;min-width:0}
+#dlg .revision-tip,#dlg .listed-note,.unit-result{display:block;color:var(--cold);font-size:14px;font-weight:550;line-height:1.4;overflow-wrap:anywhere}
+#dlg .revision-tip{padding:9px 0}
+#dlg .unit-result{margin:-4px 0 8px}
+#dlg .recipe-detail-hero{height:clamp(92px,17vh,160px);aspect-ratio:auto;margin-bottom:12px}
+#dlg .recipe-detail-heading{font-size:26px}
+#dlg .ingredient-groups{gap:12px;margin:12px 0;grid-template-columns:minmax(0,1fr)}
+#dlg .ingredient-row{padding:7px 0}
+#dlg .ingredient-row span{min-width:0}
+#dlg .serving-stepper{grid-template-columns:44px minmax(20px,1fr) 44px;gap:4px}
+#dlg .check-food-name .thumb{width:38px;height:40px}
+header #searchBtn.hide+#profileBtn{margin-left:auto}
+header #quickAddBtn,header #profileBtn,header #searchBtn{width:44px;height:44px;flex-shrink:0}
+#dlg .serving-stepper button{flex-shrink:0}
+#dlg .recipe-control .control-box{min-width:0}
+#dlg .unit-select{min-height:44px;width:100%}
+#app .former{margin-bottom:12px}
+#app .former .row{margin:9px 0}
+#app .former .btn{padding:9px 6px;min-height:44px}
+#app .srow .qty{display:block;white-space:normal;font-size:13px;line-height:1.4}
+#app .srow .body .shop-inventory-hint{white-space:pre-line}
+.toast.finished,.toast{height:auto;flex-wrap:wrap;justify-content:center;gap:5px 12px;line-height:1.4;max-width:min(460px,calc(100vw - 22px));padding:8px 13px;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px)}
+.toast.finished span{width:100%;text-align:center}
+.toast button{min-width:44px;padding:0 5px}
+#app button,.btn,button{touch-action:manipulation}
+@media(max-width:375px){#dlg .recipe-control{display:grid;grid-template-columns:minmax(0,1fr)}#dlg .check-filters{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){
+ header #title{font-size:22px}
+ #app .item.food-line .thumb{width:30px;height:34px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.kitchen-actions,.finish-row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.kitchen-actions button,.finish-row select,.finish-row button{min-height:46px;min-width:0;flex:1;padding:8px}
+main[data-view=home] .greet{margin:0 0 14px;padding:0}
+main[data-view=home] .quick-find{margin:0}
+.recent-finish{background:var(--fog);padding:8px 12px;margin:12px 0;border-radius:12px;overflow-wrap:anywhere}
+.recent-finish select{margin:0;font-size:16px}
+.finish-row b{flex:1}
+.finish-row button{color:var(--cold);font-weight:650;border:1px solid var(--rime);border-radius:10px;background:var(--shelf)}
+.finish-row [data-a=undo-finish]{flex:none}
+.recent-finish small{display:block;color:var(--vapor);font-size:13px}
+.list-bar{display:flex;align-items:center;font-size:14px;gap:6px;flex-wrap:wrap}
+.list-bar .btn{width:auto;background:transparent;border:none;color:var(--cold);padding:0 6px;min-height:44px}
+.list-options{margin-left:auto}
+.list-options[open]{width:100%}
+.list-options summary{cursor:pointer;color:var(--cold);font-weight:600;padding:12px 0;min-height:44px;text-align:right}
+.list-options .trip-actions{display:flex;flex-wrap:wrap}
+main[data-view=cook] .recipe-shelf-head{margin:10px 0}
+main[data-view=cook] .recipe-top-actions{margin:8px 0}
+.list-product{width:36px;height:40px;object-fit:contain;flex:none}
+#app .srow .body{min-width:0;overflow-wrap:anywhere}
+.cook-amount{display:block;font-size:14px;margin:4px 0 8px}
+.cook-amount input{min-height:44px;margin:4px 0}
+#sadd{min-width:0}
+#dlg [role=alert]{overflow-wrap:anywhere}
+
+/* Shopping destinations stay separate from ways to browse the kitchen. */
+.shop-modes,.browse-search,.browse-sort,.browse-total,.shop-product,.product-info,.batch-list,.cart-date{
+  display:flex;align-items:center;gap:8px;min-width:0
+}
+.shop-modes{margin:0 0 14px;padding:4px;gap:3px;background:var(--fog);border-radius:14px}
+.shop-modes button{flex:1;min-width:0;min-height:44px;padding:6px 2px;border-radius:11px;color:var(--vapor);font-size:.93rem;overflow-wrap:anywhere}
+.shop-modes button[aria-pressed=true]{color:var(--cold);background:var(--shelf);box-shadow:var(--shadow-sm);font-weight:650}
+.browse-search input,.browse-sort select{min-width:0;flex:1}
+.layout-switch,.low-filter,.browse-sort select,.request-product{min-height:44px;min-width:44px;color:var(--cold);font-weight:600;font-size:.91rem}
+.layout-switch{background:var(--shelf);border-radius:12px;border:1px solid var(--rime-hi);display:grid;place-items:center}
+.browse-sort,.browse-total{justify-content:space-between}
+.browse-sort{margin:9px 0 2px;flex-wrap:wrap}
+.browse-sort select{font-weight:600;font-size:.95rem;max-width:100%;flex:1 1 8rem;color:var(--frost);padding-left:2px;background-color:transparent;border:0;text-overflow:ellipsis}
+.low-filter{padding:6px 10px;border-radius:12px}
+.low-filter[aria-pressed=true]{background:var(--cold);color:var(--void)}
+.browse-total{margin:0 1px 11px;color:var(--vapor);font-size:.81rem;line-height:1.4;overflow-wrap:anywhere}
+.browse-total span:last-child{color:var(--cold);text-align:right;font-weight:600}
+.products{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.products.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.product-group{margin-bottom:13px}
+.product-group summary{font-size:1rem;font-weight:650;line-height:1.4;padding:10px 0;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
+.shop-product{position:relative;background:var(--shelf);border:1px solid var(--rime);border-radius:16px;padding:9px;gap:5px}
+.product-info{flex:1;text-align:left;align-self:stretch;color:var(--frost);min-height:50px}
+.product-copy,.product-copy>*{display:block;min-width:0;overflow-wrap:anywhere}
+.product-copy strong{font-size:1rem;font-weight:620;line-height:1.25;letter-spacing:-.015em}
+.product-copy span,.other-list{font-size:.84rem;line-height:1.35;margin-top:3px;color:var(--vapor)}
+.product-copy .other-list{color:var(--cold);font-weight:600}
+.product-copy .out{color:var(--spoil)}
+.product-photo{display:grid;place-items:center;width:52px;height:64px;flex:none;border-radius:9px;background:white;overflow:hidden}
+.product-photo img{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+.product-photo.no-photo{background:var(--fog);color:var(--vapor);font:1.45rem var(--editorial)}
+.photo-grid .shop-product,.photo-grid .product-info{flex-direction:column;align-items:stretch}
+.photo-grid .product-info{width:100%;justify-content:flex-start}
+.photo-grid .product-photo{width:100%;height:clamp(106px,31vw,156px);margin-bottom:4px}
+.request-product{font-size:.84rem;padding:7px 11px;background:var(--cold);color:var(--void);border-radius:24px;line-height:1.25;overflow-wrap:anywhere;max-width:100%}
+.request-product.listed,.request-product:disabled{background:var(--cold-soft);color:var(--cold);opacity:1}
+.photo-grid .request-product{width:100%;margin-top:4px;border-radius:12px}
+.compact .request-product{flex:0 0 auto;max-width:32%}
+.batch-list{flex-direction:column;align-items:stretch;margin-top:15px}
+.batch-list small{display:block;font-weight:400;margin-top:5px}
+.cart-date{justify-content:space-between;font-size:.875rem;color:var(--vapor);margin:6px 0}
+.cart-date input{flex:1;min-width:0}
+#app .item.srow{gap:7px;padding:7px 0}
+#app .item.srow .cbx{margin:8px}
+#app .item.srow .cbx:before{inset:-9px}
+#app .srow .list-product{width:44px;height:52px;object-fit:contain}
+#app .srow .qty{display:inline;color:var(--cold);font-weight:600;font-size:.83rem}
+#app .item.srow .shop-inventory-hint{font-size:.83rem;line-height:1.35}
+#app .item.srow.done .nm{text-decoration:none}
+#app .browse-link{color:var(--cold);background:var(--cold-soft);border:none;margin:10px 0;min-height:46px}
+.list-options .trip-actions{flex-wrap:wrap}
+#app .food-controls{flex:none;max-width:35%;display:flex;align-items:flex-end;flex-direction:column}
+#app .food-controls .request-product,.tile .request-product{font-size:.79rem;border-radius:12px;min-height:44px;padding:5px 9px;background:var(--cold-soft);color:var(--cold)}
+#app .food-controls .request-product.listed{background:var(--fog);color:var(--vapor)}
+#app .tile .request-product{width:100%}
+#app .food-line .thumb img,#app .tile .pic img{object-fit:contain}
+@media(max-width:354px){
+ #app .item.srow{gap:4px}
+ #app .srow .list-product{width:34px}
+ .compact .product-photo{width:39px;height:48px}
+ .shop-product{padding:7px}
+}
+@media(max-width:21em){.products.photo-grid{gap:7px}}
+@media(min-width:650px){.products.photo-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:960px){.products.photo-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+#app[data-view=shop]{padding-top:3px}
+#app[data-view=shop]>.chips{padding-bottom:9px}
+#app .srow .qty{display:inline-block;margin-left:4px;font-variant-numeric:tabular-nums}
+.list-product.no-photo{display:grid;place-items:center;background:var(--fog);color:var(--vapor);border-radius:9px;font:1.1rem var(--editorial)}
+#app .catalog-checked{margin:0 0 9px;padding:0;border:none}
+#app .catalog-checked summary{font-size:.91rem;min-height:44px;padding:12px 0;color:var(--cold);font-weight:600}
+.catalog-checked .checked-results{max-height:40vh;overflow:auto;overscroll-behavior:contain}
+#app .list-options .trip-actions{padding:8px;gap:4px;justify-content:flex-start}
+#app .list-options .trip-actions button{width:auto;white-space:normal;text-align:left;justify-content:flex-start}
+#app .shop-product button:focus-visible,.shop-modes button:focus-visible{outline:2px solid var(--cold);outline-offset:2px}
+#app .food-controls .request-product{width:100%;font-weight:600}
+#app .shop-product .request-product{border-radius:12px}
+#app .shop-product .request-product:not(.listed){font-weight:650}
+#app .shop-product .request-product.listed{color:var(--cold);background:var(--cold-soft)}
+#app .item.srow .known-out{color:var(--spoil)}
+#app .item .nm .qty{vertical-align:baseline}
+#app .catalog-checked:not([open]){margin:-6px 0 4px}
+#app .shop-browser .browse-sort select:focus-visible{outline:2px solid var(--cold)}
+#app .shop-browser .product-info{border-radius:9px}
+#app .food-line .inspect .body{overflow:visible}
+#app .tile .food-place{overflow-wrap:anywhere;white-space:normal}
+#app .shop-browser :where(input,button,select){max-width:100%}
+#app .shop-browser .product-group summary{list-style-position:inside}
+#app .shop-browser .product-group summary::marker{color:var(--vapor)}
+#app .shop-browser .low-filter{max-width:100%;white-space:normal}
+#app .shop-modes button{height:auto}
+#dlg .cart-date{flex-wrap:wrap}
+#dlg .cart-date input{flex:1 1 125px}
+#dlg .receipt-location[hidden],#dlg .receipt-memory[hidden],#dlg .pack-review[hidden]{display:none}
+.checkout-food,.pack-review{display:flex;align-items:center;gap:10px;margin-bottom:8px;overflow-wrap:anywhere}
+.checkout-food strong{font-size:1.05rem;line-height:1.3}
+.checkout-food .thumb{display:grid;width:46px;height:50px;place-items:center;flex:none}
+.checkout-food img{width:100%;height:100%;min-height:0;object-fit:contain}
+#dlg .pack-review input{max-width:88px;margin-left:auto}
+#rlist .card input[type=checkbox]{min-width:24px;min-height:24px}
+#rlist .cart-loc,#rlist .rqty,#rlist .rcat{min-height:44px}
+#rlist .cart-loc{margin-top:8px}
+
+/* Shopping destination and review. Keep all package controls usable with large text. */
+#title:has(.shop-destination){min-width:0;flex:1}
+header #title .shop-destination{font:inherit;width:auto;max-width:100%;text-overflow:ellipsis;height:auto;min-height:44px;border:none;background-color:transparent;color:var(--frost);padding:2px 30px 2px 0}
+#app:has(.shop-browser) .shop-modes{margin-bottom:8px}
+#app .shop-browser .browse-sort{margin:3px 0}
+#app .shop-browser .browse-results .photo-grid{margin-top:0}
+#dlg .purchase-editor{overflow-wrap:anywhere;min-width:0}
+#dlg .purchase-editor h1{margin:5px 0 10px}
+#dlg .purchase-editor .note{font-size:.86rem;margin:6px 0 10px;line-height:1.4}
+#dlg .purchase-row{display:block;padding:13px;margin:0 0 10px}
+#dlg .checkout-food{gap:10px}
+#dlg .checkout-food small{display:block;font-size:.81rem;line-height:1.4;color:var(--vapor);margin-top:3px}
+#dlg .purchase-row input[type=checkbox]{width:24px;height:24px;accent-color:var(--cold);flex:none;margin:0}
+#dlg .purchase-editor input:not([type=checkbox]),#dlg .purchase-editor select{font-size:1rem;min-height:44px;min-width:0;max-width:100%;padding:9px 11px;margin:3px 0 0}
+#dlg .purchase-editor select{padding-right:28px;text-overflow:ellipsis}
+#dlg .purchase-editor label,.purchase-editor summary,.text-act,.review-exit button,.proposal button{color:var(--cold);font-size:.875rem;font-weight:600;line-height:1.35}
+#dlg .purchase-editor label{display:block;min-width:0;margin:6px 0}
+#dlg .purchase-editor .pack-review:not([hidden]){display:flex}
+#dlg .purchase-editor .pack-review[hidden]{display:none}
+#dlg .purchase-editor .pack-review input{max-width:84px}
+#dlg .purchase-editor .purchase-count{display:grid;grid-template-columns:minmax(64px,26%) minmax(0,1fr);gap:10px;align-items:end}
+#dlg .purchase-editor .cart-date{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:4px 0}
+#dlg .purchase-editor .cart-date label{flex:1 1 138px;margin:0}
+#dlg .purchase-editor .cart-date input{width:100%;box-sizing:border-box}
+#dlg .purchase-editor .cart-date button{flex:0 0 auto}
+#dlg .purchase-editor .unit-result{font-size:.86rem;line-height:1.5;color:var(--cold);margin:2px 0 10px}
+#dlg .purchase-editor .receipt-match{margin:6px 0 0;line-height:1.35}
+#dlg .purchase-editor .receipt-match:empty{display:none}
+#dlg .purchase-editor .receipt-match label{display:flex;align-items:center;gap:8px}
+.purchase-detail summary,.resolved-history summary,.review-exit button,.proposal button,.text-act{min-height:44px;padding:11px 3px;cursor:pointer}
+.purchase-detail{border-block:1px solid var(--line)}
+#dlg .scan-tools,.review-exit{display:flex;align-items:stretch;gap:8px}
+#dlg .scan-tools button,.proposal button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:8px;border-radius:12px;background:var(--cold-soft);color:var(--cold);font-weight:600;font-size:.85rem}
+#dlg .scan-tools button{flex:1 1 auto}
+#dlg .scan-tools svg{flex:none}
+.review-exit{justify-content:space-between;margin:8px 0}
+.review-exit button:last-child{color:var(--vapor)}
+#dlg .purchase-editor .notice,#dlg .purchase-editor .proposal{padding:10px 12px;background:var(--fog);font-size:.87rem;border-radius:12px}
+.proposal{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.scan-hit,.resolved-history{color:var(--cold);font-size:.87rem}
+#dlg .purchase-editor .single-actions button{margin-top:8px}
+#dlg .purchase-row.skipped{background:var(--fog)}
+#dlg .purchase-editor #receipt-status:not(:empty){padding:12px;background:var(--fog);border-radius:12px}
+#dlg .batch-list .request-product,#dlg>.request-product{width:100%;min-height:46px;font-size:.95rem;margin:4px 0}
+#dlg .purchase-editor input[type=file][hidden]{display:none}
+@media(max-width:360px){
+ #dlg .scan-tools svg{display:none}
+ #dlg .purchase-editor .purchase-count{gap:6px}
+ #dlg .purchase-editor .purchase-row{padding:10px}
+}
+#dlg .sub-picked{display:flex;gap:10px;align-items:center;margin:12px 0;font-weight:600}
+#dlg .sub-picked input{width:22px;height:22px;flex:none;accent-color:var(--cold)}
+#dlg #sub-results button{margin-top:6px}
+#dlg .purchase-editor .scan-hit{margin:6px 0}
+
+/* Keep the result within reach while reviewing a long receipt. */
+#dlg .review-save{position:sticky;bottom:0;background:var(--void);z-index:2;padding:7px 0}
+#dlg .review-save #receipt-status:empty{display:none}
+#dlg .purchase-editor .purchase-row.skipped>:not(.checkout-food,.notice,.receipt-saved,label:has(.sub-for)){display:none}
+#dlg .purchase-row.skipped .checkout-food{margin-bottom:0}
+#dlg .purchase-editor .purchase-row.skipped .notice{background:none;padding:2px 0;margin:6px 0 0}
+#dlg .purchase-editor .purchase-row.skipped label:has(.sub-for){margin-bottom:0}
+#dlg .purchase-editor :is(button,input,select){scroll-margin-block:58px 92px}
+#dlg .request-choice{display:block;color:var(--cold);padding:10px 12px;border-radius:12px;background:var(--cold-soft);margin:10px 0;font-size:.9rem;font-weight:600}
+#dlg .request-choice select{display:block;min-height:46px;margin-top:5px;max-width:100%;font-size:1rem;text-overflow:ellipsis}
+#dlg .purchase-editor .receipt-match:not(:empty){line-height:1.4}

@@ -142,6 +142,7 @@ const server=http.createServer(async(req,res)=>{
     await owner.locator('#profileBtn').click();
     eq(await owner.getByRole('link',{name:'Invite & manage family'}).getAttribute('href'),'account.html','owner can find invitation controls from Profile');
     await owner.getByRole('button',{name:'Shop',exact:true}).click();
+    await owner.click('.list-options summary');
     await owner.click('[data-a=paste-list]');await owner.fill('#paste-store','Costco');
     await owner.fill('#paste-lines','Costco\n☐ Eggs\n☐ Apples\n☑ Bread\n☐ Eggs');
     await owner.check('#keep-checked');
@@ -213,6 +214,22 @@ const server=http.createServer(async(req,res)=>{
     await owner.click('#version-add');
     await waitAll(()=>S.shopping.length===6&&S.shopping.filter(s=>!s.deleted&&s.name==='Apples').length===1);
     eq(await fourth.evaluate(()=>S.shopping.filter(s=>!s.deleted).length),5,'one removed item restored to all four without replacing newer edits');
+    // An inventory-only product must be orderable before any trips are recorded.
+    await owner.click('[data-mode=home]');
+    const first=owner.locator('.shop-product').first();
+    const productName=await first.locator('strong').textContent();
+    await second.click('[data-mode=catalog]');
+    await first.locator('.request-product').click();
+    await waitAll(()=>!!listedFor(S.items[0].name,S.store));
+    eq(await second.locator('.shop-product .request-product').first().innerText(),'On Costco list','catalog reflects a shared request from At home');
+    await third.click('[aria-label="Add to cart · '+productName+'"]');
+    await waitAll(()=>listedFor(S.items[0].name,S.store)?.inCart);
+    eq(await owner.locator('.shop-product .request-product').first().innerText(),'In cart','the other shopper sees the cart without losing their view');
+    await third.click('[data-a=review-cart]');
+    await third.getByLabel('Include Eggs',{exact:true}).uncheck();
+    await third.click('#dlg [data-a=go]');
+    await waitAll(()=>S.items.length===2 && S.catalog.some(c=>c.purchases?.length===1) && !listedFor(S.items[0].name,S.store));
+    eq(await fourth.evaluate(()=>[S.items.length,S.catalog.flatMap(c=>c.purchases||[]).length,listedFor('Eggs')?.inCart]),[2,1,true],'one added batch and one trip reach the family, leaving unselected eggs in cart');
     await Promise.all([family[0],family[2],family[3]].map(f=>f.context.close()));
     fs.mkdirSync(OUT,{recursive:true});
     for(const width of [320,390,768,1280]){await a.page.setViewportSize({width,height:900});eq(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'kitchens layout fits '+width);if(width===390||width===1280)await a.page.screenshot({path:path.join(OUT,`kitchens-${width}.png`),fullPage:true});}

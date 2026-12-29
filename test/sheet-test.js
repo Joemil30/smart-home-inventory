@@ -107,16 +107,14 @@ const server = http.createServer((q, r) => {
     const bg = t.querySelector('.tp img.bg');
     const out = {
       fg: getComputedStyle(fg).objectFit,               // read while still attached
-      bg: bg && getComputedStyle(bg).objectFit,
-      bgHidden: bg && bg.getAttribute('aria-hidden'),
-      sameSrc: bg && bg.getAttribute('src') === fg.getAttribute('src'),
+      images:t.querySelectorAll('.tp img').length,alt:fg.alt,
     };
     t.remove();
     return out;
   });
   ok('tiles: the photo itself is contained, so nothing is cropped', fit.fg === 'contain', fit.fg);
-  ok('tiles: a blurred copy fills the letterbox bars', fit.bg === 'cover' && fit.sameSrc === true, JSON.stringify(fit));
-  ok('tiles: the decorative backdrop is hidden from screen readers', fit.bgHidden === 'true', String(fit.bgHidden));
+  ok('tiles: single contained photo', fit.images === 1 && fit.fg==='contain', JSON.stringify(fit));
+  ok('tiles: decorative thumbnail has empty alternative text', fit.alt === '', String(fit.alt));
 
   // ---- D. the photos/compact preference reaches every catalog tile grid ----
   await seed();

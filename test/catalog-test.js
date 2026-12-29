@@ -57,13 +57,13 @@ const server = http.createServer((q, r) => {
   await seed();
   const rec = await page.evaluate(async () => {
     await recordCatalog({ name:'Olive oil', cat:'oil' }, { store:'s1' });
-    await recordCatalog({ name:'olive oils', cat:'oil' }, { store:'s1' });   // same thing, sloppier
+    await recordCatalog({ name:'  olive OIL  ', cat:'oil' }, { store:'s1' });   // same thing, sloppier
     await recordCatalog({ name:'Olive oil' }, { store:'s2' });
     const c = catalogFind('Olive oil');
     return { one: S.catalog.filter(x => !x.deleted).length, count: c.count,
       s1: c.stores.s1.n, s2: c.stores.s2.n, cat: c.cat };
   });
-  ok('recordCatalog: sloppy spellings land on ONE record', rec.one === 1, `${rec.one} records`);
+  ok('recordCatalog: case and spacing land on ONE record', rec.one === 1, `${rec.one} records`);
   ok('recordCatalog: buying it again bumps the count', rec.count === 3, String(rec.count));
   ok('recordCatalog: per-store counts accumulate separately', rec.s1 === 2 && rec.s2 === 1, JSON.stringify(rec));
   ok('recordCatalog: a later sparse write keeps the known category', rec.cat === 'oil');
@@ -90,7 +90,7 @@ const server = http.createServer((q, r) => {
   });
   ok('stockState: plenty in the house reads "have"', st.have === 'have', st.have);
   ok('stockState: down to the last one reads "low"', st.low === 'low', st.low);
-  ok('stockState: bought before, none left reads "out"', st.out === 'out', st.out);
+  ok('stockState: purchase alone leaves stock unknown', st.out === 'unknown', st.out);
   ok('stockState: never seen stays silent ("new"), not a false "out"', st.unknown === 'new', st.unknown);
 
   // ---- D. restock shortlist: earned, not assumed ----
@@ -169,12 +169,12 @@ const server = http.createServer((q, r) => {
     const hasHistory = !!document.querySelector('#shophist .sect h3');
     const tiles = document.querySelectorAll('#shoplist .tile').length;
     const doneTiles = document.querySelectorAll('#shoplist .tile.done').length;
-    return { sects, hasHistory, tiles, doneTiles, hasApples: /Apples/.test(txt), hasDone: /Bought/.test(txt) };
+    return { sects, hasHistory, tiles, doneTiles, hasApples: /Apples/.test(txt), hasDone: /Purchased/.test(txt) };
   });
   // The active list carries no heading — it IS the screen. Only "Bought"
   // earns one, because it's a genuinely different state.
   ok('shop: the active list has no redundant heading above it',
-    shop.sects.length === 1 && /Bought/.test(shop.sects[0]), shop.sects.join(' | '));
+    shop.sects.length === 1 && /Purchased/.test(shop.sects[0]), shop.sects.join(' | '));
   ok('shop: bought items are still split out under their own heading',
     shop.hasDone && shop.hasApples);
   ok('shop: the store history renders below the list', shop.hasHistory);
@@ -217,7 +217,7 @@ const server = http.createServer((q, r) => {
     render();
     const txt = document.getElementById('app').textContent;
     S.q = '';
-    return { noMatch: /No match/.test(txt), offersHistory: /bought this before/i.test(txt),
+    return { noMatch: /currently in stock/.test(txt), offersHistory: /Previously purchased/i.test(txt),
       namesIt: /Dark chocolate/.test(txt) };
   });
   ok('search: a miss says so plainly', srch.noMatch);
@@ -341,7 +341,7 @@ const server = http.createServer((q, r) => {
     const before = statusPills('Olive oil');
     await addToList('Olive oil');
     const after = statusPills('Olive oil');
-    // typo-tolerant: the catalog entry and the list line don't have to match exactly
+    // A close spelling is a search hint, not proof of a request.
     await recordCatalog({ name:'Dark chocolate', cat:'snack' }, {});
     await addToList('dark chocolat');
     return { before, after, onList: listState('Olive oil').on,
@@ -349,7 +349,7 @@ const server = http.createServer((q, r) => {
   });
   ok('catalog: says nothing about a list before you add it', !/On list/.test(onlist.before), onlist.before);
   ok('catalog: shows "On list" once it is on one', /On list/.test(onlist.after), onlist.after);
-  ok('catalog: the list check is typo-tolerant', onlist.fuzzy === true);
+  ok('catalog: a spelling suggestion cannot mark a product as listed', onlist.fuzzy === false);
   ok('catalog: does not claim unrelated things are on the list', onlist.notOn === false);
 
   const guard2 = await page.evaluate(async () => {

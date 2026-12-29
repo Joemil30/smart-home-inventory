@@ -173,7 +173,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     const withImg = itemRow(mk({ name:'Milk', image:'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' }));
     const noImg   = itemRow(mk({ name:'Onions', image:null }));
     res.imgTag = !!withImg.querySelector('.thumb img');
-    res.emoji = !!noImg.querySelector('.thumb .emoji');   // no-photo item now shows a food emoji
+    res.letter = noImg.querySelector('.thumb .ph')?.textContent === 'O';
     res.rowHasPlus = !!withImg.querySelector('[data-a=plus]') && !!withImg.querySelector('[data-a=minus]');
 
     // addOne is the inverse of deplete, and revives a fully-gone item
@@ -189,7 +189,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     // item sheet: prominent Move + Add-one-back + a picture/placeholder
     const dlg = document.getElementById('dlg');
     itemSheet(mk({ name:'Beans' }));
-    res.sheetMove = /Move to another shelf/.test(dlg.textContent);
+    res.sheetMove = /Move or freeze/.test(dlg.textContent);
     res.sheetAddBack = !!dlg.querySelector('[data-a=plus]');
     if (dlg.open) dlg.close();
 
@@ -197,7 +197,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
        two screens. It now opens the everything-search — items, list, history,
        recipes, meals — so it has to be reachable from ANYWHERE. */
     const sb = document.getElementById('searchBtn');
-    res.searchOnPantry = (S.view = 'pantry', render(), !sb.classList.contains('hide'));
+    res.searchOnPantry = (S.view = 'pantry', render(), !!document.querySelector('#q') && !!document.querySelector('[data-a=tools]'));
     res.searchOnCook   = (S.view = 'cook',   render(), !sb.classList.contains('hide'));
     res.searchOnShop   = (S.view = 'shop',   render(), !sb.classList.contains('hide'));
     // ...except on the screen it leads to, and while the camera is live.
@@ -207,7 +207,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     res.searchOpensSearch = S.view === 'search';
     return res;
   });
-  ok('thumb: image renders <img>, no-image renders food emoji', ui.imgTag === true && ui.emoji === true, JSON.stringify(ui));
+  ok('thumb: image renders <img>, missing photo uses an initial', ui.imgTag === true && ui.letter === true, JSON.stringify(ui));
   ok('row: has both − and + buttons', ui.rowHasPlus === true);
   ok('addOne: inverse of deplete', ui.depThenAdd === true);
   ok('addOne: revives a fully-gone item', ui.reviveGone === true);
@@ -229,7 +229,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     const res = { rendered: !!box };
     res.count = box ? box.querySelectorAll('.item').length : 0;
     res.hasImg = !!box?.querySelector('.thumb img');
-    res.hasEmoji = !!box?.querySelector('.thumb .emoji');   // no-photo items now show a food emoji
+    res.hasEmoji = !!box?.querySelector('.thumb .ph');
     res.inStock = /IN STOCK/.test(box?.textContent || '');
     const nav = document.getElementById('nav');
     res.navTabCount = nav.querySelectorAll('button').length;
@@ -243,7 +243,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     if (dlg.open) dlg.close();
     return res;
   });
-  ok('catalog: lists known products with thumbnails (img + emoji)', catr.count === 2 && catr.hasImg === true && catr.hasEmoji === true, JSON.stringify(catr));
+  ok('catalog: lists known products with thumbnails (img + initial)', catr.count === 2 && catr.hasImg === true && catr.hasEmoji === true, JSON.stringify(catr));
   ok('catalog: shows IN STOCK for what you currently have', catr.inStock === true);
   ok('catalog: search filters the list', catr.searchFiltered === true);
   ok('nav: 4 focused tabs (Home/Inventory/Recipes/Shop)', catr.navTabCount === 4 && /Today/.test(catr.navLabels) && /Inventory/.test(catr.navLabels) && /Cook/.test(catr.navLabels) && /Shop/.test(catr.navLabels), JSON.stringify(catr));
@@ -261,8 +261,8 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     // Pantry landing: "Use soon" strip + the add FAB, and the pantry search
     S.view = 'pantry'; render();
     const app = document.getElementById('app');
-    r.useSoon = !!app.querySelector('.location-tile') && /Use soon/.test(app.textContent) && /Spinach/.test(app.textContent);
-    r.fabShown = !document.getElementById('fab').classList.contains('hide');
+    r.useSoon = !!app.querySelector('#food-date') && /Use soon/.test(app.textContent) && /Spinach/.test(app.textContent);
+    r.oneAdd = document.getElementById('fab').classList.contains('hide') && !document.getElementById('quickAddBtn').classList.contains('hide');
     r.pantryTitle = document.getElementById('title').textContent === 'Inventory';
 
     // Empty pantry -> friendly first-item CTA
@@ -293,6 +293,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     r.richCard = !!rc && /Garlic Spinach Pasta/.test(rc.textContent);
     r.missingPills = rc ? +(rc.querySelector('[data-a=add]')?.textContent.match(/\d+/)?.[0] || 0) : 0;
     rc.querySelector('[data-a=add]').click();
+    document.querySelector('#dlg [data-a=add]').click();
     /* Two IndexedDB writes happen sequentially; give slower Windows/CI disks
        enough time to finish before inspecting the durable list. */
     await new Promise(z => setTimeout(z, 150));
@@ -317,7 +318,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     r.planFab = !document.getElementById('fab').classList.contains('hide');
     return r;
   });
-  ok('pantry: "Use soon" strip + add FAB + title', hp.useSoon && hp.fabShown && hp.pantryTitle, JSON.stringify(hp));
+  ok('pantry: Use soon filter + single Add + title', hp.useSoon && hp.oneAdd && hp.pantryTitle, JSON.stringify(hp));
   ok('pantry: empty state guides a new user to add their first item', hp.emptyCta === true);
   ok('profile: hub greets by name with receipt/recipes/catalog/settings/help rows', hp.profileName && hp.profileRows);
   ok('onboarding: welcome tour shows 4 slides and advances', hp.welcomeShown && hp.welcomeAdvances);
@@ -336,7 +337,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     res.emojiMilk = foodEmoji('Whole Milk', 'dairy-milk');
     res.emojiTomato = foodEmoji('Roma Tomatoes', 'produce-hardy');
     res.emojiCatFallback = foodEmoji('Weird Thing', 'produce-root');   // no name hit -> category emoji
-    res.thumbEmoji = /class="emoji"/.test(thumbHtml({ name:'Bananas', cat:'produce-banana', image:null }));
+    res.thumbInitial = /class="ph">B/.test(thumbHtml({ name:'Bananas', cat:'produce-banana', image:null }));
     res.thumbImg = /<img/.test(thumbHtml({ name:'x', cat:'other', image:'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' }));
 
     S.household = { locations:[{id:'uf',name:'Fridge',kind:'fridge'}], members:[{name:'Me'}], staples:[], people:1 };
@@ -358,7 +359,7 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
   });
   ok('who: avatar/picker removed from the header', nu.whoGone === true, JSON.stringify(nu));
   ok('emoji: auto-picks by name (milk/tomato) and falls back to category', nu.emojiMilk === '🥛' && nu.emojiTomato === '🍅' && !!nu.emojiCatFallback);
-  ok('thumbnail: emoji when no photo, <img> when there is one', nu.thumbEmoji === true && nu.thumbImg === true);
+  ok('thumbnail: initial when no photo, <img> when there is one', nu.thumbInitial === true && nu.thumbImg === true);
   ok('item sheet: Change-photo button + file input present', nu.sheetPhotoBtn === true);
   ok('upload: stores a downscaled JPEG data-URL', nu.photoSet === true);
 
@@ -437,6 +438,8 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
       { id:'c', name:'z', cat:'produce-leafy', loc:'uf', deleted:true, wasted:true, wastedAt:Date.now()-5*86400000, expires:Date.now(), added:Date.now() },
     ];
     S.view = 'soon'; render();
+    document.querySelector('#app details summary').click();
+    await new Promise(resolve=>setTimeout(resolve,50));
     const txt = document.getElementById('app').textContent;
     res.scorecard = /Food scorecard/.test(txt) && /USED/.test(txt) && /DAY STREAK/.test(txt);
     return res;
@@ -479,8 +482,8 @@ const NAME = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/CACHE\s*=
     const before = S.items.length;
     shoppingToPantry(S.shopping.find(s => /Paper towels/.test(s.name)));
     const dlg = document.getElementById('dlg');
-    res.convertPrompt = dlg.open && /Add to pantry/.test(dlg.textContent) && !!dlg.querySelector('#cloc');
-    dlg.querySelector('[data-a=pantry]').click();
+    res.convertPrompt = dlg.open && /Add to inventory/.test(dlg.textContent) && !!dlg.querySelector('#cloc');
+    dlg.querySelector('[data-a=go]').click();
     await new Promise(z => setTimeout(z, 30));
     res.convertedToPantry = S.items.length === before + 1 && S.items.some(i => !i.deleted && /Paper towels/i.test(i.name));
     // Checked-off items now move to Completed rather than vanishing, so the

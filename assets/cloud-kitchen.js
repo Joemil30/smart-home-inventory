@@ -121,6 +121,21 @@
       for(const q of queue) {
         if(shared&&q.store==='shopping'&&q.body.store&&conflicts.has(layout))continue;
         if(conflicts.has(q.id))continue;
+        // New split packages depend on the first package of the same
+        // purchase. A losing concurrent checkout must not publish its
+        // extra rows as if they were independent groceries.
+        const parent=q.store==='items'&&!q.base&&q.body.trip?.id&&q.key.match(/^(cart-.+)-part-[1-9][0-9]*$/);
+        if(parent){
+          const first=key('items',parent[1]);
+          if(conflicts.has(first))continue;
+          const saved=await get('remote',first);
+          if(!q.confirmedExtra&&(!saved||saved.deleted||saved.body.trip?.id!==q.body.trip.id)){
+            const remote=(await snapshot()).find(r=>r.store==='items'&&r.record_id===q.key);
+            conflicts.add(q.id);
+            await localPut('conflicts',{id:q.id,local:q,remote,extraPackage:true});
+            continue;
+          }
+        }
         const result=await rpc('stocked_kitchen_write',{kind:mode,target,bucket:q.store,key:q.key,payload:q.body,base_version:q.base,remove_record:q.deleted,op:q.op});
         if(result?.conflict) {conflicts.add(q.id);await localPut('conflicts',{id:q.id,local:q,remote:result.record});continue;}
         const r=result?.record;
@@ -198,6 +213,7 @@
         t.objectStore('checkpoints').put({...c,id:'conflict:'+crypto.randomUUID(),at:new Date().toISOString(),conflictId:c.id});
         t.objectStore('conflicts').delete(id);
         if(r)t.objectStore('remote').put({...r,id});
+        if(useLocal&&c.extraPackage)q.confirmedExtra=true;
         if(useLocal){q.base=r?.version||0;q.op=crypto.randomUUID();t.objectStore('outbox').put(q);
           if(!q.deleted)t.objectStore(q.store).put({...q.body,_cloudRevision:q.base,_cloudPending:q.op});
         }else{t.objectStore('outbox').delete(id);if(r&&!r.deleted)t.objectStore(q.store).put({...r.body,_cloudRevision:r.version});else t.objectStore(q.store).delete(q.key);}

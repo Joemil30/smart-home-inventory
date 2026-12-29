@@ -129,11 +129,11 @@ const server = http.createServer((q, r) => {
     render();
     const t = document.getElementById('app').textContent;
     return { soon: /Use first/.test(t), item: /Dying spinach/.test(t),
-      recipes: /Something else\?/.test(t) && /View recipe|Explore recipes/.test(t), quick: /Scan/.test(t) && /Receipt/.test(t) };
+      recipes: /Something else\?/.test(t) && /View recipe|Explore recipes/.test(t), quick: /Find food/.test(t) && /Add food/.test(t) && /Use or finish/.test(t) };
   });
   ok('home: surfaces what is dying', surf.soon && surf.item);
   ok('home: surfaces what can be made tonight', surf.recipes);
-  ok('home: keeps the three ways to add food one tap away', surf.quick === true);
+  ok('home: exposes find, add and finish', surf.quick === true);
 
   ok('no page errors', errs.length === 0, errs.slice(0, 2).join(' | '));
 

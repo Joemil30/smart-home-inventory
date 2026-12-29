@@ -47,10 +47,10 @@ for(const demo of [true,false]){
     .replace('<link rel="stylesheet" href="assets/household.css">',()=>'<style>'+read('assets/household.css')+'</style>')
     .replace("indexedDB.open('coldroom'", "indexedDB.open('stocked-local-v64-"+id+"'")
     .replace('  registerSW();','')
-    .replace('bar.appendChild(sh);',()=> (demo ? `bar.appendChild(sh);
-    const sample=el('<button class="btn ghost sm" data-a="sample-receipt">Try a sample receipt</button>');
-    sample.onclick=()=>reviewReceipt([{name:'Bread',count:1,cat:'bread'},{name:'Apples',count:4,cat:'produce-hardy'}]);
-    bar.appendChild(sample);` : 'bar.appendChild(sh);'))
+    .replace('  box.append(strip);',()=> (demo ? `  box.append(strip);
+  const sample=el('<button class="btn ghost sm" data-a="sample-receipt">Try a sample receipt</button>');
+  sample.onclick=()=>reviewReceipt([{name:'Bread',count:1,cat:'bread'},{name:'Apples',count:4,cat:'produce-hardy'}]);
+  box.appendChild(sample);` : '  box.append(strip);'))
     .replace('<body>',()=>'<body><script id="stocked-recipe-art" type="application/json">'+JSON.stringify(art)+'</script><div style="font:600 12px system-ui;text-align:center;padding:7px;background:#355e46;color:white">'+title+' · Local preview v64</div>')
     .replace('(async function boot() {',()=> (demo ? sampleKitchen.toString()+'\n':'')+'(async function boot() {')
     .replace('// Ask the browser NOT', (demo?'await sampleKitchen();\n':'')+'// Ask the browser NOT')

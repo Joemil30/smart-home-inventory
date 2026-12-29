@@ -162,7 +162,7 @@ const server = http.createServer((q, r) => {
     const out = { text: r ? r.textContent.trim() : null, readiness: c.querySelector('.recipe-readiness').textContent };
     c.remove(); return out;
   });
-  ok('recipe: the ratio is printed on the card', card.text === '3 / 5 ingredients', String(card.text));
+  ok('recipe: the cover shows the shortage separately', card.text === '2 short', String(card.text));
   ok('recipe: and spelled out underneath', /3\/5 names matched/i.test(card.readiness), card.readiness);
 
   // ---- G. Have everything filter ----
@@ -175,7 +175,7 @@ const server = http.createServer((q, r) => {
     S.items = [{ id:'i', name:'A', cat:'other', loc:'uf', deleted:false, mode:'count', qty:1, expires:Date.now()+9e8, added:Date.now() }];
     S.view = 'cook'; S.cookTab = 'suggested'; S.recipeFilter = 'all'; render();
     const all = [...document.querySelectorAll('#app .recipe-card h3')].map(h => h.textContent);
-    const hasToggle = /All names matched/i.test(document.getElementById('app').textContent);
+    const hasToggle = /No known shortages/i.test(document.getElementById('app').textContent);
     S.recipeFilter = 'ready'; render();
     const filtered = [...document.querySelectorAll('#app .recipe-card h3')].map(h => h.textContent);
     S.recipeFilter = 'all';
@@ -241,26 +241,19 @@ const server = http.createServer((q, r) => {
   });
   ok('plan: it skips what is already in the house', skip.length === 1 && /Salsa/.test(skip[0]), skip.join(','));
 
-  // ---- J. speed dial ----
-  await seed();
-  const dial = await page.evaluate(async () => {
-    S.view = 'pantry'; render();
-    const fab = document.getElementById('fab'), d = document.getElementById('dial');
-    const hiddenFirst = d.classList.contains('hide');
-    fab.click();
-    const opts = [...d.querySelectorAll('button')].map(b => b.textContent.trim());
-    const open = !d.classList.contains('hide') && fab.getAttribute('aria-expanded') === 'true';
-    fab.click();                                   // tapping + again closes it
-    const closed = d.classList.contains('hide');
-    fab.click();
-    d.click();                                     // tapping the scrim closes it
-    const scrimClosed = d.classList.contains('hide');
-    return { hiddenFirst, open, opts, closed, scrimClosed };
+  // Inventory exposes one chooser, shared with Today.
+  const dial = await page.evaluate(() => {
+    S.view='pantry';render();
+    document.getElementById('quickAddBtn').click();
+    const dlg=document.getElementById('dlg');
+    const opts=[...dlg.querySelectorAll('.capture-option')].map(b=>b.dataset.a);
+    const open=dlg.open;
+    dlg.querySelector('[data-a=c]').click();
+    return {open,opts,closed:!dlg.open};
   });
-  ok('dial: closed until you press +', dial.hiddenFirst === true);
-  ok('dial: fans out to the three ways in', dial.open && dial.opts.length === 3, dial.opts.join(' / '));
-  ok('dial: pressing + again closes it', dial.closed === true);
-  ok('dial: tapping anywhere else closes it', dial.scrimClosed === true);
+  ok('Add offers every capture method',dial.open && ['photo','receipt','type','used','barcode','record-date'].every(a=>dial.opts.includes(a)));
+  ok('Add cancels without navigation',dial.closed);
+
 
   // ---- K. theme ----
   const theme = await page.evaluate(async () => {

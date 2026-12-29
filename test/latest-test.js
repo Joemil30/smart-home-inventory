@@ -141,10 +141,10 @@ const server = http.createServer((q, r) => {
     const pl = await addStore('Packing list', '📋', 'list');
     await addToList('Passport', '', pl.id);
     S.view = 'shop'; S.store = pl.id; S.shopMap = true; render();
-    const noMap = !document.querySelector('.seg') && !document.querySelector('.amap');
-    S.store = 'cst'; render();
+    const noMap = !document.querySelector('.shop-modes,.list-options [data-a=map],.amap');
+    S.store = 'cst'; S.shopMap=false; render();
     return { kind: pl.kind, isShop: isShop('cst'), isList: isShop(pl.id), noMap,
-      shopHasMap: !!document.querySelector('.seg'), text: listAsText(pl.id) };
+      shopHasMap: document.querySelector('.list-options [data-a=map]')?.textContent==='Store map', text: listAsText(pl.id) };
   });
   ok('a plain list is stored as one', lists.kind === 'list' && !lists.isList);
   ok('a real shop is still a shop', lists.isShop);

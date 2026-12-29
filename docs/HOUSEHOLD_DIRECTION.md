@@ -2,6 +2,22 @@
 
 Keep food findable and prevent unnecessary purchases or waste even after missed updates. The test of usefulness is whether maintaining a trustworthy kitchen costs the household less effort than checking shelves themselves. See the [handoff](../HANDOFF.md) for verified capabilities and blockers.
 
+## Shopping and inventory · current development direction
+
+Keep List, Catalog and At home visible inside Shop. Preserve the active destination while browsing the household, and make quantity, location, list state and the next action readable together. Show the exact store on an add action or its adjacent heading. Keep Inventory equally capable of starting a shopping request. Preserve separate shopping and shelf quantities through checkout, cancellation, retry, finishing and Undo. See [ADR-003](ADR-003-SHOP-AND-STOCK.md) for the agreed behavior and provisional ranking rule.
+
+For the next independent review, give a first-time shopper one task without coaching. “We already have yogurt downstairs. Buy another tub, put it upstairs, record its date, then tell me what’s in each fridge.” Observe hesitation, backtracking, mistaken deductions and whether the shopper notices the location-specific totals. Repeat after any further changes. Browser automation can check the records and dates, while this trial needs a human participant.
+
+Observe a real shopper making the buy-or-skip decision before changing the hierarchy again. Pay particular attention to whether someone understands Check stock, a second-store warning and a product stored in several places.
+
+## Earlier shopping trial
+
+For the second independent review, observe whether someone can adjust servings, notice an existing request, interpret the number of eggs versus cartons and record what they bought. Also test finding food under a previous search, correcting a half-used item and choosing whether to replace a finished product. Trial choices include a single Add menu, the same three-day horizon on Today and Inventory, and a separate contribution for each recipe plus any household extras. These choices remain open for review.
+
+Owner preference for the trial is small product photographs in shopping rows, a browsable catalog alongside collapsible checked history, and one final confirmation for putting away a cart. Preserve explicit requests when a matching product is recorded at home. Let shoppers see shelf locations and correct stale records. Try alias matching with different descriptions of the same item and keep distinct products separate.
+
+Run the trial inside a separate copy of the full app so shoppers can move between Today, Inventory, Cook and Shop. The isolated demo uses a limited set of manually matched photos and names. Automatic product identification, image sourcing for release and changes to the shared household remain open. Evaluate whether a shopper can identify the right package, skip a duplicate and confirm only what they actually bought without coaching.
+
 ## Local v64 preview
 
 This development build prioritizes finding food, avoiding a second purchase and recovering from a missed update. Its interaction choices are provisional. These preview notes describe development before the v64 family trial.
