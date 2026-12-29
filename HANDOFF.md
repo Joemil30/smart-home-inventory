@@ -1,12 +1,14 @@
 # Stocked handoff
 
-## Current checkpoint · v67 release · 2026-12-29
+## Current checkpoint · v67 published · 2026-12-29
 
 The release carries the Everyday workflow into the original app. See [the release log](CHANGELOG.md), [shopping and checkout](docs/ADR-003-SHOP-AND-STOCK.md), [phone checks](test/README.md#phone-release-checks) and [release procedure](docs/RELEASE_HISTORY.md). Keep the same app address and Home Screen icon. Finish open edits, go online and tap **REFRESH** when prompted. Under App version, choose **Check for updates** to check manually. Leave existing household membership and device storage alone.
 
 The release rehearsal in Chromium and WebKit upgraded a v66 phone profile on loopback, compared all seven stored sections and finished an interrupted checkout without a server connection. Independent touch checks covered one carton, two dates, basement milk, a route change and a multipack. One WebKit run needed a second tap after editing a date. On short screens the fixed save area can require scrolling to see the next field. Check these on actual iPhones.
 
-Mixed-version tests reproduced and corrected duplicate shelf writes when a v66 phone failed to close a v67 cart. A competing second carton now waits for the first package to resolve and requires review when the accepted purchase differs. The simulated four-member check passed all 61 checks. No hosted household access, record migration, provider change or data reset. Verify the deployment run and public smoke for the exact commit before calling the rollout complete. Preserve the v66 snapshot. For critical failures revert through a new cache version as described in release history.
+Mixed-version tests reproduced and corrected duplicate shelf writes when a v66 phone failed to close a v67 cart. A competing second carton now waits for the first package to resolve and requires review when the accepted purchase differs. The simulated four-member check passed all 61 checks. No hosted household access, record migration, provider change or data reset. Preserve the v66 snapshot. For critical failures revert through a new cache version as described in release history.
+
+[GitHub Pages run 52484628540](https://github.com/Joemil30/smart-home-inventory/actions/runs/52484628540) succeeded. [Live Stocked](https://joemil30.github.io/smart-home-inventory/) matched [afb2284](https://github.com/Joemil30/smart-home-inventory/commit/afb22840920a392082441b5c1854478a585fdc07) on the checked application files. The deployment branch, `release/stocked-v67` and `stocked-v67` were verified at that commit. All 29 local suites passed, as did the five additional local account and database suites, mixed checkout and both phone release runs. All 11 live smoke checks passed in disposable Chrome, including the installed v67 shell, recipe to Shop, offline checkout and family entry. A separate live WebKit 375 × 667 test kept the basement shelf and date through reload, the original kitchen half, exactly one new purchase and unrelated requests. The tests never signed into a household. They cannot establish installed versions on physical phones, live camera or AI results, or the contents of a real kitchen.
 
 ## Previous checkpoint · Review Workflow v2 and Everyday 3 · 2026-12-29 · unreleased
 
