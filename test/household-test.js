@@ -99,7 +99,7 @@ const server=http.createServer((req,res)=>{
     await page.locator('#dlg [data-a=c]').click();
     await page.evaluate(()=>{S.view='home';render()});
     await page.locator('.kitchen-actions [data-a=add]').click();
-    assert.equal(await page.locator('.capture-option').count(),6);
+    for(const action of ['scan-shelf','type','barcode','photo','receipt','used','record-date'])assert.ok(await page.locator('.capture-option[data-a='+action+']').isVisible(),action);
     await page.screenshot({path:path.join(dir,'capture.png')});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.capture-option')).transitionDuration),'1e-05s');

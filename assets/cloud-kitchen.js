@@ -250,7 +250,7 @@
     if(!box){box=document.createElement('section');box.id='cloud-blocked';box.setAttribute('role','alert');document.body.appendChild(box);}
     box.style.cssText='position:fixed;inset:0;z-index:99999;background:#faf9f6;color:#252d27;padding:15vh 24px;overflow:auto;font:16px/1.6 system-ui';
     box.innerHTML='<div style="max-width:460px;margin:auto"><h1 style="font:36px Georgia">Your kitchen is protected.</h1><p id="cloud-error"></p><p>This action did not complete. Previously saved pending edits stay with the account that made them. Your original device kitchen has not been reset.</p><p><a href="account.html?open=shared">Sign in to my shared kitchen</a></p><p><a href="kitchens.html">Kitchens & recovery</a></p><p><a href="?kitchen=local">Open the original device kitchen</a></p><button onclick="location.reload()">Try again</button></div>';
-    box.querySelector('#cloud-error').textContent=describe(error);
+    box.querySelector('#cloud-error').textContent=!navigator.onLine?'Offline. Reconnect, then tap Try again to verify access to this kitchen.':describe(error);
   }
   function attach() {
     if(!validConfig()&&!active)return;

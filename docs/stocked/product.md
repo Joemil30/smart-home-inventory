@@ -35,3 +35,7 @@ Keep the Everyday look. Give a checked grocery, a receipt and a grocery photo on
 Remember checked items from imported lists in Catalog. Stocked should help people find things they once owned even when the shopping history predates Stocked. Keep previous list entries searchable and show “From past lists” when those entries are the only evidence. A photo may represent a similar product. It cannot confirm a brand, package size, purchase or stock level.
 
 Run independent product review as part of development. Keep [the review rules](../../AGENTS.md#stocked-review-workflow) and [local tests](../../test/README.md#stocked-review) together. Read [the shopping decision](../ADR-003-SHOP-AND-STOCK.md) for exact matching and quantity rules, [household direction](../HOUSEHOLD_DIRECTION.md) for open experiments and [the handoff](../../HANDOFF.md) for verified behavior and limits.
+
+### Confirmed direction · 2026-12-30
+
+Make it practical to start with one fridge or pantry shelf and record expiration dates without reopening the same form for each item. Keep incidental numbers out of Catalog titles and make familiar foods easy to find from partial names, misspellings and everyday household questions. A person should be able to find an imported item by its old store code and see the same product when asking where it is. Preserve the exact underlying history. Implementation choices and exceptions for distinct sizes are recorded in [ADR-003](../ADR-003-SHOP-AND-STOCK.md).

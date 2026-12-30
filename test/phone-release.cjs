@@ -1,5 +1,5 @@
 // Phone release rehearsal. Only synthetic data and an allowlisted loopback site.
-// Start on the actual v67 shell, switch versions, then finish a Costco trip.
+// Start on the actual v68 shell, switch versions, then finish a Costco trip.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
 const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -20,7 +20,7 @@ const server=http.createServer((req,res)=>{
   if(!pathname.startsWith(prefix)||! /^(?:index\.html|guide\.html|manifest\.webmanifest|icon\.svg|apple-touch-icon\.png|cloud-config\.js|sw\.js|zxing\.min\.js|assets\/(?:household\.css|cloud-kitchen\.js|recipes\/[\w-]+\.webp))$/.test(f)){
     res.writeHead(404);return res.end();
   }
-  if(!upgrade&&!old.has(f))old.set(f,execFileSync('git',['show','stocked-v67:'+f],{cwd:root,maxBuffer:4e6}));
+  if(!upgrade&&!old.has(f))old.set(f,execFileSync('git',['show','stocked-v68:'+f],{cwd:root,maxBuffer:4e6}));
   res.writeHead(200,{'Content-Type':mime[path.extname(f)],'Cache-Control':'no-store'});
   res.end(upgrade?fs.readFileSync(path.join(root,f)):old.get(f));
 });
@@ -47,10 +47,10 @@ const server=http.createServer((req,res)=>{
     };
     const records=()=>p.evaluate(async()=>Object.fromEntries(await Promise.all(['shopping','catalog','items','plan','log','saved','meta'].map(async k=>[k,await DB.all(k)]))));
     await p.goto(origin+prefix);await p.waitForSelector('#welcomeOverlay');
-    await shell('stocked-v67');
+    await shell('stocked-v68');
     await p.evaluate(()=>{welcomed=true;document.querySelector('#welcomeOverlay')?.remove()});
     await p.evaluate(seed);
-    await p.reload();await p.waitForSelector('#nav button');await shell('stocked-v67');
+    await p.reload();await p.waitForSelector('#nav button');await shell('stocked-v68');
     const before=await records();
     assert.ok(before.items.length>5&&before.shopping.length>=5);
     await p.waitForLoadState('networkidle');
@@ -61,10 +61,10 @@ const server=http.createServer((req,res)=>{
       console.error(await p.evaluate(async()=>({toast:document.querySelector('.toast')?.outerHTML, cache:await caches.keys(),hasWorker:!!navigator.serviceWorker.controller,previous:swHadController})),errors);throw e
     }
     await snap('update');await refresh.tap();
-    await p.waitForFunction(()=>typeof editListPhoto==='function'&&document.querySelector('#nav button')!==null);
+    await p.waitForFunction(()=>typeof shelfSession==='function'&&document.querySelector('#nav button')!==null);
     await shell(version);assert.deepEqual(await records(),before);
     assert.equal(await p.evaluate(()=>document.querySelector('meta[name="stocked-sample"]')===null),true);
-    console.log('PASS',engine,'v67 update prompt, same household and seven stored sections',version);
+    console.log('PASS',engine,'v68 update prompt, same household and seven stored sections',version);
     for(const [i,key] of ['today','inventory','cook','shop'].entries()){await tab(i);await snap(key)}
     await tap('[aria-label="Add to cart · Whole milk"]');await tap('.cart-review');
     await p.selectOption('.cart-loc','down');await p.fill('.cart-date input','2031-03-18');

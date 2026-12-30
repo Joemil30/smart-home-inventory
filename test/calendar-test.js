@@ -112,7 +112,10 @@ const server = http.createServer((q, r) => {
     const far = cell(20)?.className || '';
     const nearDate = new Date(plus(2));
     S.calMonth = new Date(nearDate.getFullYear(), nearDate.getMonth(), 1).getTime(); render();
-    return { far, near: cell(2)?.className || '', today: !!document.querySelector('.cc.today') };
+    const near=cell(2)?.className || '';
+    // Near may be in a different month. Check today's own grid.
+    S.calMonth=new Date(d.getFullYear(),d.getMonth(),1).getTime();render();
+    return {far,near,today:document.querySelector('.cc.today')?.textContent.trim().startsWith(String(d.getDate()))};
   });
   ok('a distant date reads as fine', /have/.test(tint.far), tint.far);
   ok('a date within three days reads as soon', /low/.test(tint.near), tint.near);

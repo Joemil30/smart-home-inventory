@@ -2,7 +2,7 @@
 
 ## Stocked review
 
-Run `node test/stocked-review.cjs` from the project root. Use Node, Git with the `stocked-v66` tag, Playwright and Chrome. The runner honors `PLAYWRIGHT_MODULE` and `CHROME_PATH`. It also looks for the bundled Codex runtime and the normal Windows Chrome installation. The command checks the local workflow files, parses the app, builds one offline Everyday preview, prints its SHA-256 and runs the upgrade, independent restore, Everyday and checkout suites. It exercises both intercepted source files and the standalone document in disposable profiles. Missing dependencies or a changed preview fail the run.
+Run `node test/stocked-review.cjs` from the project root. Use Node, Git with the `stocked-v66` tag, Playwright and Chrome. The runner honors `PLAYWRIGHT_MODULE` and `CHROME_PATH`. It also looks for the bundled Codex runtime and the normal Windows Chrome installation. The command checks the local workflow files, parses the app, builds one offline Everyday preview, prints its SHA-256 and runs the upgrade, independent restore, Everyday, shelf and checkout suites. It exercises both intercepted source files and the standalone document in disposable profiles. Missing dependencies or a changed preview fail the run.
 
 This command checks behavior. Codex coordinates the independent review separately using [the project instructions](../AGENTS.md#stocked-review-workflow) and [the named reviewer](../.codex/agents/stocked_reviewer.toml).
 
@@ -12,9 +12,13 @@ This command checks behavior. Codex coordinates the independent review separatel
 
 The checkout suite covers the historical Everyday checks in the project runner. The sample’s photo, receipt and date examples are local simulations. Assess first-time comprehension and camera reliability separately with consenting participants and real devices.
 
+## Shelf scans and search
+
+Run `node test/shelf-test.js` with the same browser dependencies. It serves the actual scanner and OCR assets on loopback. A generated EAN and a package date travel through a canvas video track. The real decoders run without opening a physical camera or contacting a provider. The checks include multiple dates on one camera session, stopping the camera on background, cancel, barcode lookup, partial save and retry, egg units, a second location, search and duplicate prevention. Keep `STOCKED_SCREENSHOTS` outside the repository. The offline review file uses sample inputs. Try glossy, curved and faint dates on a physical phone separately.
+
 ## Phone release checks
 
-Run `node test/phone-release.cjs chromium` and `node test/phone-release.cjs webkit` with Playwright, Git and the v67 tag available. The WebKit run requires Playwright’s matching WebKit browser. Both use a fresh mobile context, an allowlisted loopback site and a local proxy that refuses external requests. The test serves the actual prior shell, checks the refresh prompt and compares seven stored sections after updating. Then it cuts the local connection and finishes an interrupted purchase. Set `STOCKED_SCREENSHOTS` to a private directory for screenshots. Native phone controls still require a separate trial.
+Run `node test/phone-release.cjs chromium` and `node test/phone-release.cjs webkit` with Playwright, Git and the `stocked-v68` tag available. The WebKit run requires Playwright’s matching WebKit browser. Both use a fresh mobile context, an allowlisted loopback site and a local proxy that refuses external requests. The test serves the actual prior shell, checks the refresh prompt and compares seven stored sections after updating. Then it cuts the local connection and finishes an interrupted purchase. Set `STOCKED_SCREENSHOTS` to a private directory for screenshots. Native phone controls still require a separate trial.
 
 Run `node test/mixed-checkout.cjs` for v66 and current browser clients on the same synthetic shared cart. The real adapter talks to an in-memory revision checker. Test interrupted cartons, level-based milk, competing split quantities, conflict review and reopening. Also run the separate PostgreSQL household suite. A successful simulation provides no evidence about live provider availability.
 

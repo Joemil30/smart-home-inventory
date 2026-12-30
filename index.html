@@ -1302,17 +1302,24 @@ function ymd(y, mo, d) {
   return parseExpiry(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
 }
 /* Pull a date out of OCR'd (or any) text across the formats packages use. */
-function extractDate(text) {
+function extractDate(text,packageScan=false) {
   const t = String(text || '').toUpperCase().replace(/[^\w\/.\-: ]/g, ' ');
+  // A forgotten package may be older than the short AI suggestion window.
+  const readDate=(year,month,day)=>{
+    const d=new Date(+year,+month-1,+day);
+    if(d.getFullYear()!==+year||d.getMonth()!==+month-1||d.getDate()!==+day)return null;
+    if(packageScan&&d.getFullYear()>=2000&&d.getFullYear()<=new Date().getFullYear()+15)return d.getTime();
+    return ymd(year,month,day);
+  };
   let m;
-  if ((m = t.match(/\b(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\b/))) return ymd(m[1], m[2], m[3]);          // YYYY-MM-DD
-  if ((m = t.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/))) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return ymd(y, m[1], m[2]); } // MM/DD/YYYY (US)
-  if ((m = t.match(/\b(\d{1,2})\s*([A-Z]{3})[A-Z]*\s*(20\d{2}|\d{2})\b/))) { const mo = MONTHS[m[2].toLowerCase()]; if (mo) return ymd(m[3].length === 2 ? '20' + m[3] : m[3], mo, m[1]); } // DD MON YYYY
-  if ((m = t.match(/\b([A-Z]{3})[A-Z]*\s*(\d{1,2})\s*,?\s*(20\d{2}|\d{2})\b/))) { const mo = MONTHS[m[1].toLowerCase()]; if (mo) return ymd(m[3].length === 2 ? '20' + m[3] : m[3], mo, m[2]); } // MON DD YYYY
+  if ((m = t.match(/\b(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\b/))) return readDate(m[1], m[2], m[3]);          // YYYY-MM-DD
+  if ((m = t.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/))) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return readDate(y, m[1], m[2]); } // MM/DD/YYYY (US)
+  if ((m = t.match(/\b(\d{1,2})\s*([A-Z]{3})[A-Z]*\s*(20\d{2}|\d{2})\b/))) { const mo = MONTHS[m[2].toLowerCase()]; if (mo) return readDate(m[3].length === 2 ? '20' + m[3] : m[3], mo, m[1]); } // DD MON YYYY
+  if ((m = t.match(/\b([A-Z]{3})[A-Z]*\s*(\d{1,2})\s*,?\s*(20\d{2}|\d{2})\b/))) { const mo = MONTHS[m[1].toLowerCase()]; if (mo) return readDate(m[3].length === 2 ? '20' + m[3] : m[3], mo, m[2]); } // MON DD YYYY
   return null;
 }
 const tessUrl = p => new URL('tess/' + p, location.href).href;
-let tessWorker = null, tessLibLoading = null;
+let tessWorker = null, tessLibLoading = null, tessReady=null;
 function loadTessLib() {
   if (window.Tesseract) return Promise.resolve();
   if (tessLibLoading) return tessLibLoading;
@@ -1324,6 +1331,10 @@ function loadTessLib() {
   return tessLibLoading;
 }
 async function getTessWorker() {
+  if(!tessReady)tessReady=makeTessWorker().catch(e=>{tessWorker=tessReady=null;throw e});
+  return tessReady;
+}
+async function makeTessWorker() {
   await loadTessLib();
   if (!tessWorker) {
     tessWorker = await Tesseract.createWorker('eng', 1, {
@@ -1339,20 +1350,20 @@ async function getTessWorker() {
 async function ocrDate(imageUrl) {
   const w = await getTessWorker();
   const { data } = await w.recognize(imageUrl);
-  return { text: data.text || '', date: extractDate(data.text) };
+  return { text: data.text || '', date: extractDate(data.text,true) };
 }
 async function scanDateForItem(it, file) {
   const dlg = document.getElementById('dlg');
   dlg.innerHTML = `<h1 style="margin:0 0 12px"><span class="spin"></span> Reading the date…</h1>
     <p class="note">On-device — no internet, no AI limits. The first scan loads the reader (a few MB, cached after).</p>`;
   dlg.showModal();
+  const target=dlg.querySelector('h1');
   try {
     const { b64, mime } = await toB64(file);
     const { date, text } = await ocrDate(`data:${mime};base64,${b64}`);
+    if(!dlg.open||!target.isConnected)return;
     if (date) {
-      it.expires = date; it.dateConfirmed = true; await saveItem(it); learnFromDate(it);
-      dlg.close(); render();
-      toast(`${it.name} — good until ${fmtDate(date).replace('EXP ', '')}`);
+      dateSheet(it,date);
     } else {
       dlg.innerHTML = `<h1 style="margin:0 0 10px">Couldn't find a date</h1>
         <p class="note" style="margin-bottom:12px">Read: "${esc((text || '').trim().slice(0, 80))}". Try a closer, flatter shot of just the date — or type it.</p>
@@ -1362,6 +1373,7 @@ async function scanDateForItem(it, file) {
       dlg.querySelector('[data-a=c]').onclick = () => dlg.close();
     }
   } catch (e) {
+    if(!dlg.open||!target.isConnected)return;
     dlg.innerHTML = `<h1 style="margin:0 0 10px">Scanner didn't load</h1>
       <div class="warn" style="margin-bottom:12px">${esc(e.message)}. If this is your first time offline, open the app once with signal so it caches.</div>
       <button class="btn ghost" onclick="document.getElementById('dlg').close()">Close</button>`;
@@ -1429,14 +1441,12 @@ async function liveDateScan(it,back) {
     cv.width = cw * scale; cv.height = ch * scale;
     ctx.drawImage(video, cx, cy, cw, ch, 0, 0, cv.width, cv.height);
     let date = null, text = '';
-    try { const { data } = await worker.recognize(cv); text = data.text || ''; date = extractDate(text); } catch (e) {}
+    try { const { data } = await worker.recognize(cv); text = data.text || ''; date = extractDate(text,true); } catch (e) {}
     if (!running || !dlg.open) break;
     if (date) {
       if(back)return resume(date,"Date found. Check it before saving.");
       cleanup();
-      it.expires = date; it.dateConfirmed = true; await saveItem(it); learnFromDate(it);
-      dlg.close(); render();
-      toast(`${it.name} — good until ${fmtDate(date).replace('EXP ', '')}`);
+      dateSheet(it,date);
       return;
     }
     misses++;
@@ -3344,6 +3354,7 @@ const ICON = {
   receipt: '<path d="M5 2.8h14v18.4l-2.8-1.6-2.8 1.6-2.8-1.6-2.8 1.6L5 21.2z"/><path d="M8.6 7.6h6.8M8.6 11.6h6.8M8.6 15.6h4"/>',
   image:   '<rect x="3" y="4.4" width="18" height="15.2" rx="2.2"/><circle cx="8.6" cy="9.6" r="1.7"/><path d="m3.6 17.6 4.9-4.6a1.8 1.8 0 0 1 2.4 0l5.2 4.9M14.4 14.2l1.5-1.4a1.8 1.8 0 0 1 2.4 0l2.1 1.9"/>',
   pencil:  '<path d="M4 20h4.2L19.4 8.8a2.1 2.1 0 0 0 0-3l-1.2-1.2a2.1 2.1 0 0 0-3 0L4 15.8z"/><path d="m14.6 5.4 4 4"/>',
+  scan: '<path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M5 12h14"/>',
   barcode: '<path d="M3.4 5.4v13.2M6.8 5.4v13.2M10.6 5.4v13.2M14 5.4v13.2M17.4 5.4v13.2M20.6 5.4v13.2"/>',
   utensils:'<path d="M6.2 2.8v7.4a2.6 2.6 0 0 0 5.2 0V2.8M8.8 10.2V21M17.4 2.8c-1.5 1.3-2.2 3.2-2.2 5.4 0 1.9.6 3 2.2 3.4V21"/>',
   star:    '<path d="m12 3.6 2.7 5.5 6.1.9-4.4 4.3 1 6-5.4-2.9-5.4 2.9 1-6L3.2 10l6.1-.9z"/>',
@@ -3535,6 +3546,10 @@ function viewPantry(app){
   <option value="soon">Use soon (${count(d=>d>=0&&d<=3)})</option><option value="expired">Past date (${count(d=>d<0)})</option>
   <option value="fresh">Later (${count(d=>d>3)})</option><option value="low">Running low (${count((d,i)=>runningLow(i))})</option></select></div></div>`);
  app.append(bar);
+ const capture=el(`<div class="shelf-actions"><button data-a="scan-shelf">${icon('scan',18)}Scan a shelf</button><button data-a="scan-dates">${icon('calendar',18)}Scan dates</button></div>`);
+ capture.querySelector('[data-a=scan-shelf]').onclick=()=>shelfSession();
+ capture.querySelector('[data-a=scan-dates]').onclick=()=>live.length?shelfSession(true):shelfSession();
+ app.append(capture);
  const input=bar.querySelector('#q'),status=bar.querySelector('#food-date');
  status.value=S.status||'all';
  status.onchange=()=>{S.status=status.value;render()};
@@ -3610,11 +3625,12 @@ function afterPutAway(it){
  },'View food')
 }
 function previousFood(box,seen){
- box.append(el('<div class="sect"><h3>Previously purchased</h3></div>'));
+ box.append(el('<div class="sect"><h3>'+(seen.some(c=>c.checkedStores?.size)?'From your catalog':'Previously purchased')+'</h3></div>'));
  for(const c of seen){
    const dest=activeStore(), listed=listedFor(c.name,dest);
    const row=el(`<div class="former"><b>${esc(c.name)}</b><div class="row"><button class="btn ghost" data-a="stock">Restock</button><button class="btn ghost" data-a="list" ${listed?'disabled':''}>${listed?'Already listed':'Add to '+esc(storeName(dest)||'General')}</button></div></div>`);
-   row.querySelector('[data-a=stock]').onclick=()=>restockSheet(c);
+   row.querySelector('[data-a=stock]').onclick=()=>c.checkedStores?.size?productDetails(c,dest):restockSheet(c);
+   if(c.checkedStores?.size)row.querySelector('[data-a=stock]').textContent='Details';
    row.querySelector('[data-a=list]').onclick=async()=>{await addToList(c.name,'',dest);render();toast(c.name+' on '+(storeName(dest)||'General'))};
    box.append(row)
  }
@@ -3627,12 +3643,16 @@ function chooseFood(action){
  ${dates?'':'<button class="btn ghost tool-btn" data-a="scan">Scan a barcode</button>'}
  <div id="pick-food"></div>`;
  const search=dlg.querySelector('input'),box=dlg.querySelector('#pick-food');
+ if(dates){
+   const many=el('<button class="btn cold">Scan dates by location</button>');
+   search.before(many);many.onclick=()=>shelfSession(true);
+ }
  if(!dates)dlg.querySelector('[data-a=scan]').onclick=()=>{dlg.close();S.cfg.scanMode='out';S.view='scan';render()};
  function draw(){
    box.replaceChildren();
-   const picks=S.items.filter(i=>!i.deleted&&(!search.value||fuzzyHit(search.value,i.name))).sort((a,b)=>a.expires-b.expires);
+   const picks=S.items.filter(i=>!i.deleted&&(!search.value||foodScore(search.value,i))).sort((a,b)=>a.expires-b.expires);
    for(const it of picks.slice(0,50)){
-     const b=el(`<button class="btn ghost tool-btn">${esc(it.name)} · ${esc(locationPath(it.loc))}</button>`);
+     const b=el(`<button class="btn ghost tool-btn">${esc(it.name)} · ${esc(locationPath(it.loc))}${dates?' · '+esc(dateText(it))+' · '+esc(batchAmount(it)):''}</button>`);
      b.onclick=()=>{dlg.close();if(dates)dateSheet(it);else itemSheet(it)};
      box.append(b)
    }
@@ -3775,7 +3795,7 @@ function itemTile(it) {
    useful next step — the same typo-tolerant matcher, applied to history. */
 function searchHistory(box, q, shown = []) {
   const already = new Set(shown.map(i => canon(i.name)));
-  const seen = catalogList(CAT_PRODUCT, { q }).filter(c => !already.has(canon(c.name))&&!S.items.some(i=>!i.deleted&&canon(c.name)===canon(i.name))).slice(0, 6);
+  const seen=pastMatches(q).map(x=>x.c).filter(c=>!already.has(canon(c.name))).slice(0,6);
   const meals = catalogList(CAT_MEAL, { q }).slice(0, 4);
   if (!seen.length && !meals.length) return;
 
@@ -3998,17 +4018,20 @@ function moveSheet(it) {
   dlg.showModal();
 }
 
-function dateSheet(it) {
+function dateSheet(it,proposal=null) {
   const dlg = document.getElementById('dlg');
-  const v=dayKey(new Date(it.expires));
-  dlg.innerHTML = `<div class="eyebrow">Package date</div><h1>${esc(it.name)}</h1><p class="note">${esc(dateText(it))}</p><label><span class="lbl">Expires</span><input id="dv" type="date" value="${v}" required></label>    <button class="btn cold" data-a="save">Save date</button>
+  const v=dayKey(new Date(proposal??it.expires));
+  dlg.innerHTML = `<div class="eyebrow">Package date</div><h1>${esc(it.name)}</h1><p class="note">${proposal?"Check the scanned date against the package. ":""}${esc(dateText(it))}</p><label><span class="lbl">Expires</span><input id="dv" type="date" value="${v}" required></label>    <button class="btn cold" data-a="save">Save date</button>
     <button class="btn ghost" data-a="close" style="margin-top:8px;border:none;color:var(--vapor)">Cancel</button>`;
   dlg.querySelector('[data-a=save]').onclick = async () => {
     if(!dlg.querySelector('#dv').reportValidity())return;
-    it.expires = new Date(dlg.querySelector('#dv').value + 'T00:00').getTime();
-    it.dateOverride = true;
-    it.dateConfirmed = true;
-    await saveItem(it); learnFromDate(it); dlg.close(); render();
+    const b=dlg.querySelector('[data-a=save]');if(b.disabled)return;
+    const fresh=S.items.find(i=>i.id===it.id);
+    if(!fresh||fresh.deleted||fresh.updatedAt!==it.updatedAt)return toast('Package changed. Open it again.');
+    const next={...fresh,expires:new Date(dlg.querySelector('#dv').value+'T00:00').getTime(),dateOverride:true,dateConfirmed:true};
+    b.disabled=true;
+    try{await saveItem(next);learnFromDate(next);dlg.close();render()}
+    catch{b.disabled=false;b.textContent='Retry saving date'}
   };
   dlg.querySelector('[data-a=close]').onclick = () => dlg.close();
   dlg.showModal();
@@ -4527,7 +4550,7 @@ function paintList(box) {
   /* searching: fuzzy (typo-tolerant), ranked by match quality then expiry, capped */
   if (S.q?.trim()) {
     const hits = live
-      .map(i => ({ i, s: Math.max(fuzzyScore(S.q, i.name), fuzzyScore(S.q, i.brand || '') * 0.9) }))
+      .map(i => ({ i, s:foodScore(S.q,i) }))
       .filter(x => x.s >= 0.4)
       .sort((a, b) => b.s - a.s || a.i.expires - b.i.expires)
       .map(x => x.i);
@@ -6414,6 +6437,9 @@ function reviewReceipt(found,fromCart=false,options={}){
   for(const [i,row] of draft.entries()){
     const food=found[i];
     if(parseExpiry(food.expiry))row.dateOffer=food.expiry;
+    if(options.source==='Photo'&&S.items.some(i=>!i.deleted&&sameFood(i,row.name))){
+      row.include=false;row.notice='Already at home · include only if this is a new package.';
+    }
     if(draft.some((x,k)=>k<i&&sameFood(x,row.name))||S.items.some(x=>x.trip&&x.added===today()&&sameFood(x,row.name))){
       row.include=false;row.notice='Possible repeat · include only if this is another purchase.';
     }
@@ -6478,7 +6504,7 @@ function purchaseEditor(rows,options={}){
         x.notice='Several possible matches · check the product and count. Included once at most.';
         x.include=false;
       }else if(hits.length){
-        if(recent)x.notice='Another batch was put away today. Check that this is a new purchase.';
+        if(recent){x.include=false;x.notice='Another batch was put away today. Include only for a new purchase.'}
         x.evidence=[...new Set([...(x.evidence||[]),source])];
       }
       if(Number.isSafeInteger(+f.count)&&+f.count>0){
@@ -7009,15 +7035,20 @@ function manualSheet() { document.getElementById('dlg').dataset.newId=uid();
     <button class="btn ghost" data-a="c" style="margin-top:8px;border:none;color:var(--vapor)">Cancel</button>`;
   const name = dlg.querySelector('#nm'), cat = dlg.querySelector('#cat'), loc = dlg.querySelector('#loc');
   const stock=stockHandoff(dlg,dlg.querySelector('[data-a=add]'),()=>({name:name.value.trim()}),dlg.querySelector('#qty'),loc,cat);
+  let fixedLocation=S.view==='pantry'&&S.household.locations.some(i=>i.id===S.loc),fixedCategory=false;
+  if(fixedLocation)loc.value=S.loc;
+  loc.addEventListener('change',()=>fixedLocation=true);
   const infer = () => {
     stock.refresh();
+    dlg.querySelector('#qty').previousElementSibling.textContent=/^eggs?$/i.test(name.value.trim())?'Individual eggs':'Quantity';
     if (!name.value.trim()) return;
-    cat.value = guessCat(name.value);
-    loc.value = defaultLoc(cat.value);
+    if(!fixedCategory)cat.value=guessCat(name.value);
+    if(!fixedLocation)loc.value=defaultLoc(cat.value);
   };
   name.oninput = infer;
   dlg.querySelector('#cat').onchange = e => {
-    dlg.querySelector('#loc').value = defaultLoc(e.target.value);
+    fixedCategory=true;
+    if(!fixedLocation)loc.value=defaultLoc(e.target.value);
   };
   dlg.querySelector('[data-a=add]').onclick = async () => {
     const value = name.value.trim(); if (!value) { name.focus(); return; }
@@ -7066,9 +7097,10 @@ function paintCatalog(box) {
   box.innerHTML = '';
   const index=productIndex(true);
   let list = profileProducts(index);
+  const repeated=repeatedTitles(list);
   if (S.cq?.trim()) {
     list = list
-      .map(c => ({ c, s: Math.max(fuzzyScore(S.cq, c.name), fuzzyScore(S.cq, c.brand || '') * 0.9) }))
+      .map(c => ({ c, s: foodScore(S.cq,index.find(c)||c) }))
       .filter(x => x.s >= 0.4)
       .sort((a, b) => b.s - a.s)
       .map(x => x.c);
@@ -7078,6 +7110,7 @@ function paintCatalog(box) {
       <div class="sub">It's not in the scan memory yet. Scan it once and it's yours forever.</div></div>`));
   }
   list.forEach(c => {
+    const title=displayTitle(c,repeated);
     const sub = c.checkedStores?'From past lists':c.brand ? esc(c.brand) : CAT_LABEL(c.cat || 'other');
     const product=index.find(c);
     const image=product?catalogPicture(product,shopDestination()).photo:c.image;
@@ -7085,15 +7118,15 @@ function paintCatalog(box) {
       ? '<span class="stamp" style="--rail:var(--fresh)">IN STOCK</span>'
       : '<span class="qty">'+esc(product?.stock.text||'Check stock')+'</span>';
     const row = el(`<div class="item">
-      ${thumbHtml({name:c.name,image})}
+      ${thumbHtml({name:title,image})}
       <div class="body" data-a="info" style="cursor:pointer">
-        <div class="nm">${esc(c.name)}</div>
+        <div class="nm">${esc(title)}</div>
         <div class="meta"><span class="qty">${sub}</span>${stock}</div>${product?.live.length?`<span class="food-place">${esc(product.stock.text)}</span>`:''}
       </div>
-      <div class="act"><button class="plus" data-a="add" aria-label="View ${esc(c.name)} options">${icon('plus',17)}</button></div>
+      <div class="act"><button class="plus" data-a="add" aria-label="View ${esc(title)} options">${icon('plus',17)}</button></div>
     </div>`);
     const img = image && row.querySelector('.thumb img');
-    if (img) img.onerror = () => { img.parentNode.innerHTML = `<span class="ph">${firstLetter(c.name)}</span>`; };
+    if (img) img.onerror = () => { img.parentNode.innerHTML = `<span class="ph">${firstLetter(title)}</span>`; };
     row.querySelector('[data-a=add]').onclick = () => product?productDetails(product,shopDestination()):restockSheet(c);
     row.querySelector('[data-a=info]').onclick = row.querySelector('[data-a=add]').onclick;
     box.appendChild(row);
@@ -7551,9 +7584,19 @@ function checkedLines(store) {
 function listPhotoKey(row,store=row.store||''){
   return JSON.stringify([store,productName(row.name),productCode(row),productName(row.brand)]);
 }
-function listPhotoRecord(row,store){
+function listPhotoRecord(row,store=row.store||''){
   const key=listPhotoKey(row,store);
-  return S.catalog.find(c=>c.kind==='list-photo'&&c.photoKey===key);
+  const direct=S.catalog.find(c=>c.kind==='list-photo'&&c.photoKey===key);
+  if(direct||row.brand||productCode(row))return direct;
+  const clean=pastKey(row.name);
+  const found=S.catalog.filter(c=>{
+    if(c.kind!=='list-photo'||c.deleted)return false;
+    try{
+      const [where,name,code,brand]=JSON.parse(c.photoKey);
+      return !code&&!brand&&where===store&&clean===pastKey(name);
+    }catch{return false}
+  });
+  if(found.length&&found.every(x=>x.photo===found[0].photo))return found[0];
 }
 function listPhoto(row,store){
   const c=listPhotoRecord(row,store);
@@ -7637,12 +7680,12 @@ function editListPhoto(row,store,existing=null){
       const id=initial?.id||await listPhotoId(key);
       const latest=row.id?S.shopping.find(s=>s.id===row.id&&!s.deleted):null;
       const valid=row.id?latest&&(latest.store||'')===store&&listPhotoKey(latest,store)===key:
-        [...checkedLines(store).values()].some(name=>listPhotoKey({name},store)===key);
+        [...checkedLines(store).values()].some(name=>pastKey(name)===pastKey(row.name));
       if(!valid||initial!==listPhotoRecord(row,store)||S.catalog.some(c=>c.id===id&&c!==initial)){
         status.textContent='This entry changed. Reopen it to choose a photo.';return;
       }
       const rec=await saveCatalog({...initial,id,
-        kind:'list-photo',photoKey:key,photo,similar:false,deleted:!photo});
+        kind:'list-photo',photoKey:initial?.photoKey||key,photo,similar:false,deleted:!photo});
       dlg.close();repaint();
       toast(photo?'List photo saved':'List photo removed',async()=>{
         if(listPhotoRecord(row,store)!==rec)return toast('The photo changed. Reopen it to review.');
@@ -7775,12 +7818,12 @@ function showCheckedList(app,store) {
     <input type="search" placeholder="Search checked items" aria-label="Search checked items" autocomplete="off">
     <div class="checked-results"></div></details>`);
   const input=fold.querySelector('input'),results=fold.querySelector('.checked-results');
-  const listed=name=>!!listedFor(name,store);
+  const listed=name=>!!listedFor(name,store)||!!listedFor(pastLabel(name),store);
   function draw(){
     const q=norm(input.value);
     results.replaceChildren();
     for(const name of names){
-      if(q&&!norm(name).includes(q))continue;
+      if(q&&!foodScore(input.value,{name,aliases:[pastLabel(name)]}))continue;
       const on=listed(name);
       const row=el(`<button type="button" class="checked-entry" ${on?'disabled':''} aria-label="${on?'Already listed':'Add back'} · ${esc(name)}">
         <span>${esc(name)}</span><span aria-hidden="true">${on?'Listed':'+'}</span></button>`);
@@ -7792,7 +7835,8 @@ function showCheckedList(app,store) {
           if(other&&!await confirmed({always:true,title:'Also add to '+destinationName(store)+'?',body:esc(name+' · On '+destinationName(other.store)),yes:'Add to '+destinationName(store)})){
             row.disabled=false;return;
           }
-          const line=await addToList(name,'',store);
+          const known=checkedProduct(productIndex(true),name);
+          const line=await addToList(known?.name||pastLabel(name),'',store,known?{product:known}:{});
           S.shopMap=false;
           const list=document.getElementById('shoplist');
           if(list)paintShopping(list);
@@ -7925,6 +7969,132 @@ function pasteShoppingList(store) {
    Old named records can follow one unique scan, never an ambiguous one. */
 const productName = name => String(name||'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
 const productCode = row => String(row?.barcode || (row?.kind==='product' && /^\d{6,18}$/.test(row.id) ? row.id : ''));
+// Presentation only. Preserve imported names as evidence and search aliases.
+// Numbers that identify a variant (2%, B12, 24 oz) don't become quantities.
+function tidyProductName(value){
+  const raw=String(value??'').trim();
+  const label=raw.replace(/^(?:#\s*)?\d{5,14}\s*[-.:]?\s+(?=\D)/,'')
+    .replace(/\s+(?:#\s*)?\d{5,14}$/,'')
+    .replace(/^\d{1,3}\s*(?:x|×)?\s+(?!(?:%|oz|ml|liter|lb|kg|g|count|ct|pack|pk|grain|in|mg|l|ply|fl|inch|up|minute|hour)\b)(?=\p{L})/iu,'')
+    .replace(/\s*(?:\(\s*(?:only\s+)?(?:\d{1,3}|one|two|three)\s*\)|\bonly\s+(?:\d+|one|two|three)|\s+[x×]\s*\d+|\s+\d{1,3}\s*[x×]|\s+\d{1,2})\s*$/i,'')
+    .replace(/\s*[🌾✓✔☑]+\s*$/u,'').replace(/\s+\(\s*$/,'')
+    .replace(/\s+/g,' ').trim();
+  if(!label||!/\p{L}/u.test(label))return raw;
+  return label[0].toUpperCase()+label.slice(1);
+}
+function pastLabel(name){
+  return tidyProductName(name)
+    .replace(/\b(mozz|mozzarella)\s+(?:shred|shredded)\b/i,'Shredded mozzarella')
+    .replace(/^shredded mozz$/i,'Shredded mozzarella')
+    .replace(/^golden potatoes$/i,'Gold potatoes')
+    .replace(/^frozen organic mangoes$/i,'Frozen organic mango')
+    .replace(/^(chicken|beef|vegetable) (?:bullion|bouillion)$/i,'$1 bouillon')
+    .replace(/\bap flour\b/i,'all-purpose flour');
+}
+function catalogName(p){
+  const label=p.name.replace(/^(?:#\s*)?\d{5,14}(?:\s*[-.:]\s*|\s+)(?=\D)|\s+#?\d{5,14}$/g,'').trim();
+  return /^#?\d+$/.test(label)?'Unnamed product':label||p.name;
+}
+function catalogTitle(p){
+  // Keep the original on the detail sheet. Preserve percentages, brands
+  // and any sizes needed to tell two choices apart.
+  const title=catalogName(p);
+  return title.replace(/\s*\((?:[^()]*\d[^()]*)\)\s*/g,' ')
+    .replace(/\s+\d+(?:\.\d+)?\s*(?:fl\s*)?(?:oz|lb|lbs|ml|kg|g|liter|liters|l|pack|pk|count|ct)\b/gi,'')
+    .replace(/\s+/g,' ').trim()||title;
+}
+function repeatedTitles(products){
+  const names=new Set(), repeated=new Set();
+  for(const p of products){
+    const n=productName(catalogTitle(p));
+    if(names.has(n))repeated.add(n);
+    names.add(n);
+  }
+  return repeated;
+}
+function displayTitle(p,repeated){
+  const short=catalogTitle(p);
+  return repeated.has(productName(short))?catalogName(p):short;
+}
+function pastKey(name){
+  return productName(pastLabel(name)).replace(/[,]/g,'').replace(/\s+/g,' ');
+}
+function checkedProduct(index,name){
+  const key=pastKey(name);
+  return [...index.products.values()].find(p=>p.checkedNames?.some(v=>pastKey(v.name)===key))||index.find({name});
+}
+// Search is deliberately separate from mutation and inventory matching.
+function foodText(value){
+  return String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+    .replace(/\b(?:fridge|refrigerator)\b/g,'fridge').replace(/\bdownstairs\b/g,'basement')
+    .replace(/\b(?:mozz|mozzarela)\b/g,'mozzarella').replace(/\bgf\b/g,'gluten free')
+    .replace(/\bevoo\b/g,'extra virgin olive oil').replace(/\borg\b/g,'organic')
+    .replace(/\boat[\s-]*ly\b/g,'oatly').replace(/\bgreek yoghurt\b/g,'greek yogurt')
+    .replace(/\byoghurt\b/g,'yogurt').replace(/[^\p{L}\p{N}%]+/gu,' ').trim();
+}
+function foodScore(input,row){
+  const name=foodText(row.name),raw=foodText(input);
+  if(!raw)return String(input||'').trim()?0:1;
+  if(raw===name)return 25;
+  const batches=row.live||(row.loc?[row]:[]);
+  const names=[...(row.aliases||[]),...(row.checkedNames||[]).map(x=>x.name),...(row.records||[]).flatMap(c=>c.aliases||[])];
+  const identifiers=[productCode(row),...names].filter(Boolean).map(foodText);
+  const words=[name,foodText(row.brand),...identifiers];
+  if(identifiers.includes(raw))return 22;
+  const soon=/\b(?:expires?|expir(?:ing|es|e)|going bad|use up|use soon|due soon)\b/.test(raw);
+  const past=/\b(?:expired|past date|overdue)\b/.test(raw);
+  const low=/\b(?:running low|low stock|nearly empty)\b/.test(raw);
+  const home=/\b(?:at home|in stock|in my kitchen|on hand)\b/.test(raw);
+  const left=/\btoday\b/.test(raw)?0:/\btomorrow\b/.test(raw)?1:/\b(?:this|next) week\b/.test(raw)?7:3;
+  const scoped=batches.filter(i=>{
+    const days=i.expires?freshness(i).left:null;
+    return (!soon||days!==null&&days>=0&&days<=left)&&(!past||days!==null&&days<0)&&(!low||runningLow(i));
+  });
+  if((soon||past||low||home)&&!scoped.length)return 0;
+  let q=raw.replace(/\b(?:what s|what do (?:i|we) have|do (?:i|we) have|where (?:is|are|s)|show me|find me|are there|is there|search for|looking for|any|please|my|our|the|in|at|some)\b/g,' ');
+  if(soon||low||past||home)q=raw.replace(/\b(?:at home|in stock|in my kitchen|on hand|expires?|expiring|expired|past date|overdue|going bad|use up|use soon|due soon|running low|low stock|nearly empty|this week|next week|today|tomorrow|soon|what s|what is|which|what|foods?|items?|is|are|show me|my|the|in|at|please)\b/g,' ');
+  q=q.replace(/\b(?:that|which|expires soon|where are|we have left|what is|do we have|do i have|left in|our)\b/g,' ').replace(/\s+/g,' ').trim();
+  if(!q)return soon||low||past||home?6:0;
+  const locations=scoped.map(i=>foodText(locationPath(i.loc)));
+  if(row.loc&&row.kind!=='product'&&!locations.length)locations.push(foodText(locationPath(row.loc)));
+  const stores=[...new Set([...(row.stores instanceof Set?row.stores:[]),...(row.checkedStores||[]),row.store,row.purchasedAtStore,...(row.lines||[]).map(x=>x.store)])].filter(Boolean).map(id=>foodText(storeName(id)));
+  words.push(...locations,...stores);
+  if(q===name)return 20;
+  if(/^\d+$/.test(q))return words.some(w=>w.split(' ').includes(q))?19:0;
+  const keys=q.split(' ');
+  const phrases=words.filter(Boolean);
+  if(phrases.some(w=>(' '+w+' ').includes(' '+q+' ')))return name.startsWith(q)?18:16;
+  if(!/\d/.test(q)&&name.replaceAll(' ','').includes(q.replaceAll(' ','')))return 14;
+  const tokens=[...new Set(phrases.flatMap(w=>w.split(' ')).map(stem))];
+  let score=0;
+  for(const word of keys){
+    const k=stem(word);
+    let best=0;
+    for(const token of tokens){
+      if(k===token){best=1;break}
+      if(/\d/.test(k)||/\d/.test(token))continue;
+      if(token.startsWith(k))best=Math.max(best,.94);
+      else if(k.length>=4&&token.length>=4&&Math.abs(k.length-token.length)<=2&&k.length<36&&token.length<36){
+        const d=editDistance(k,token);
+        if(d===1||d===2&&(k.length>=6||k.split('').some((_,i)=>i>0&&token===k.slice(0,i-1)+k[i]+k[i-1]+k.slice(i+1))))best=Math.max(best,d===1?.82:.72);
+      }
+    }
+    if(!best){
+      if(/\d/.test(q))return 0;
+      const normalized=canon(q);
+      if(!normalized)return 0;
+      return phrases.some(p=>(' '+canon(p)+' ').includes(' '+normalized+' '))?11:0;
+    }
+    score+=best;
+  }
+  return 12*score/keys.length;
+}
+function pastMatches(q){
+  const index=productIndex(true);
+  return [...index.products.values()].filter(p=>!p.live.length&&(p.records.length||p.checkedStores?.size||p.past.length))
+    .map(p=>({s:foodScore(q,p),c:p})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+}
+
 function productIndex(includeChecked=false) {
   const products = new Map(), codes = new Map(), brands = new Map();
   const catalog=S.catalog.filter(c=>!c.deleted && c.name && catKind(c)===CAT_PRODUCT);
@@ -7971,12 +8141,21 @@ function productIndex(includeChecked=false) {
   for(const s of requests)entry(s).lines.push(s);
   // Catalog can browse pasted names without creating purchases or stock.
   if(includeChecked){
+    const normalized=new Map();
+    for(const p of products.values()){
+      const key=pastKey(p.name);
+      normalized.set(key,normalized.has(key)?null:p);
+    }
     const stores=new Set(S.catalog.filter(c=>!c.deleted&&c.kind==='checked-list').map(c=>c.store));
     for(const store of stores){
       if(store&&(!storeOf(store)||!isShop(store)))continue;
       for(const name of checkedLines(store).values()){
-        const p=entry({name});
+        if(/^(?:drop off|pick up meds|return to|gas\s*\/\s*returns)\b/i.test(name.trim()))continue;
+        const alias=pastKey(name);
+        const p=normalized.get(alias)||entry({name:pastLabel(name)});
+        if(!normalized.has(alias))normalized.set(alias,p);
         (p.checkedStores ||= new Set()).add(store);
+        (p.checkedNames ||= []).push({store,name});
       }
     }
   }
@@ -8037,7 +8216,7 @@ function requestToast(line){
   },'Undo');
 }
 const requestWrites=new Set();
-function shoppingAction(p,store,compact=false) {
+function shoppingAction(p,store,compact=false,caption='') {
   const button=el('<button type="button" class="request-product"></button>');
   const dest=destinationName(store);
   button.dataset.product=p.id;
@@ -8047,7 +8226,8 @@ function shoppingAction(p,store,compact=false) {
     const state=line?.inCart?'In cart':line?'Listed':'';
     button.disabled=requestWrites.has(p.id);
     button.textContent=line&&!line.inCart&&!compact?'On '+dest+' list':state || (compact?'Add':'Add to '+dest);
-    button.setAttribute('aria-label',state?product.name+' · '+button.textContent+' · View request':'Add '+product.name+' to '+dest);
+    const name=caption||product.name;
+    button.setAttribute('aria-label',state?name+' · '+button.textContent+' · View request':'Add '+name+' to '+dest);
     button.classList.toggle('listed',!!state);
   }
   update(p);
@@ -8065,6 +8245,8 @@ function shoppingAction(p,store,compact=false) {
       const other=elsewhere(current,store);
       if(other && !await confirmed({always:true,title:'Also add to '+dest+'?',body:esc(current.name+' · '+other)+'. Both requests will stay on their lists.',yes:'Add to '+dest}))return;
       const line=await addToList(current.name,'',store,{product:current});
+      const visible=document.getElementById('shoplist');
+      if(visible&&S.view==='shop'&&!S.shopMap)paintShopping(visible,line.id);
       requestToast(line);
     } catch {toast('Could not save to '+dest+'. Tap Add to retry.');}
     finally{
@@ -8102,6 +8284,12 @@ function productDetails(p,store){
   dlg.innerHTML=`<div class="eyebrow">At home · ${esc(p.stock.text)}</div><h1>${esc(p.name)}</h1><div class="batch-list"></div>`;
   const box=dlg.querySelector('.batch-list');
   const picture=catalogPicture(p,store);
+  if(p.barcode)box.append(el('<p class="note">Barcode · '+esc(p.barcode)+'</p>'));
+  if(p.checkedNames?.some(v=>productName(v.name)!==productName(p.name))){
+    const originals=el('<details class="recipe-extras"><summary>Original list names</summary></details>');
+    for(const v of p.checkedNames)originals.append(el('<p class="note">'+esc(destinationName(v.store)+' · '+v.name)+'</p>'));
+    box.append(originals);
+  }
   if(picture.photo)box.append(el(`<img class="catalog-detail-photo" alt="" src="${esc(picture.photo)}">`));
   if(picture.similar)box.append(el('<p class="note">Similar photo · Brand or package may vary.</p>'));
   if(previousList(p)){
@@ -8140,12 +8328,8 @@ function shopBrowser(app,store,mode){
   const state=(S.browse ||= {})[mode] ||= {q:'',place:'all',sort:'popular',closed:new Set()};
   const index=productIndex(!home), dest=destinationName(store);
   const products=[...index.products.values()].filter(p=>home?p.live.length:p.records.length||p.live.length||p.past.length||p.checkedStores?.size);
-  const names=new Set(), repeated=new Set();
-  for(const p of products){
-    const n=productName(p.name);
-    if(names.has(n))repeated.add(n);
-    names.add(n);
-  }
+  const repeated=repeatedTitles(products);
+  const titles=new Map(products.map(p=>[p.id,home?p.name:displayTitle(p,repeated)]));
   const wrap=el(`<section class="shop-browser">
     <div class="browse-search"><input type="search" aria-label="${home?'Search all locations':'Search catalog'}" placeholder="${home?'Search all locations':'Search catalog'}" autocomplete="off"><button class="layout-switch"></button></div>
     <div class="browse-sort">
@@ -8166,12 +8350,13 @@ function shopBrowser(app,store,mode){
     layout.setAttribute('aria-label',grid?'Switch to compact list':'Switch to photo grid');
     const family=home&&state.place!=='all'?locFamily(state.place):null;
     const q=state.q.trim().toLowerCase();
+    const scores=new Map(q?products.map(p=>[p,foodScore(q,p)]):[]);
     const rows=products.filter(p=>
       (!state.low||['low','out'].includes(p.stock.state))&&
       (!family || p.live.some(i=>family.includes(i.loc)))&&
-      (!q || [p.name,p.brand,p.barcode,...p.records.flatMap(c=>c.aliases||[]),...p.live.map(i=>locationPath(i.loc))].some(x=>x&&x.toLowerCase().includes(q))||fuzzyHit(q,p.name,.55)));
-    const alpha=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true});
-    rows.sort(!home && state.sort!=='az'?(a,b)=>Number(!!previousList(a))-Number(!!previousList(b))||b.score-a.score||b.last-a.last||alpha(a,b):alpha);
+      (!q||scores.get(p)>0));
+    const alpha=(a,b)=>titles.get(a.id).localeCompare(titles.get(b.id),undefined,{numeric:true});
+    rows.sort(q?(a,b)=>scores.get(b)-scores.get(a)||b.score-a.score||alpha(a,b):!home && state.sort!=='az'?(a,b)=>Number(!!previousList(a))-Number(!!previousList(b))||b.score-a.score||b.last-a.last||alpha(a,b):alpha);
     results.replaceChildren();
     const action=el(`<div class="browse-total"><span role="status">${rows.length} ${rows.length===1?'product':'products'}</span>${grid?'':`<span>Add to ${esc(dest)}</span>`}</div>`);
     if(!grid||!rows.length)results.append(action);
@@ -8186,23 +8371,23 @@ function shopBrowser(app,store,mode){
       }else results.append(cards);
       for(const p of items){
         const other=elsewhere(p,store);
-        const label=[p.name,p.brand,p.barcode,p.stock.text,previousList(p)?'From past lists':'',other].filter(Boolean).join(' · ');
+        const title=titles.get(p.id)||p.name;
+        const label=[title,p.brand,p.stock.text,previousList(p)?'From past lists':'',other].filter(Boolean).join(' · ');
         const picture=catalogPicture(p,store).photo;
         const card=el(`<article class="shop-product">
           <button class="product-info" aria-label="${esc(label)}">
             <span class="product-photo">${picture?`<img src="${esc(picture)}" alt="" loading="lazy">`:''}</span>
-            <span class="product-copy"><strong>${esc(p.name)}</strong>
-              ${p.barcode&&repeated.has(productName(p.name))?'<span>Barcode · '+esc(p.barcode)+'</span>':''}
+            <span class="product-copy"><strong>${esc(title)}</strong>
               ${p.brand&&!productName(p.name).includes(productName(p.brand))?`<span>${esc(p.brand)}</span>`:''}
               <span class="product-stock ${p.stock.state}">${esc(p.stock.text)}${p.live.length>1?' ›':''}</span>
               ${previousList(p)?`<span>From past lists</span>`:''}
               ${other?`<span class="other-list">${esc(other)}</span>`:''}
             </span></button></article>`);
         const photo=card.querySelector('.product-photo');
-        const fallback=()=>{photo.textContent=firstLetter(p.name);photo.classList.add('no-photo')};
+        const fallback=()=>{photo.textContent=firstLetter(title);photo.classList.add('no-photo')};
         if(!picture)fallback();else photo.firstChild.onerror=fallback;
         card.querySelector('.product-info').onclick=()=>productDetails(p.household||p,store);
-        card.append(shoppingAction(p,store,!grid));cards.append(card);
+        card.append(shoppingAction(p,store,!grid,title));cards.append(card);
       }
     }
     if(home){
@@ -8328,7 +8513,19 @@ function viewShopping(app) {
     adding = true;
     inp.value = '';                       // clear immediately — feels instant
     try {
-      const index=productIndex();
+      const index=productIndex(true);
+      if(isShop(store)&&/^#?\d{5,18}$/.test(v)){
+        const code=v.replace(/^#/,'');
+        const hits=[...index.products.values()].filter(p=>productCode(p)===code||
+          p.checkedNames?.some(x=>foodText(x.name).split(' ').includes(code)));
+        if(hits.length===1){productDetails(hits[0],store);return}
+        if(hits.length>1){inp.value=v;inp.dispatchEvent(new Event('input'));toast('Several products use this code. Choose one.');return}
+      }
+      const previous=isShop(store)&&checkedProduct(index,v);
+      if(previous?.checkedStores?.size&&previous.lines.some(s=>(s.store||'')===store)){
+        toast(previous.name+' is already on this list');return;
+      }
+      if(previous?.checkedStores?.size)v=previous.name;
       if(isShop(store)&&!index.find({name:v})){
         const known=[...index.products.values()].filter(p=>p.records.some(c=>c.aliases?.includes(productName(v))));
         if(known.length===1){
@@ -8349,6 +8546,23 @@ function viewShopping(app) {
   add.querySelector('[data-a=add]').onclick = doAdd;
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doAdd(); } };
   app.appendChild(add);
+  if(isShop(store)){
+    const matches=el('<div class="quick-matches"></div>');app.append(matches);
+    inp.addEventListener('input',()=>{
+      matches.replaceChildren();
+      const term=inp.value.trim();if(term.length<2)return;
+      const choices=[...productIndex(true).products.values()].map(p=>({p,s:foodScore(term,p)}))
+        .filter(x=>x.s).sort((a,b)=>b.s-a.s).slice(0,4);
+      for(const {p} of choices){
+        const b=el(`<button type="button" class="run-choice">${thumbHtml({name:p.name,image:catalogPicture(p,store).photo})}<span><b>${esc(p.name)}</b><small>${esc([requestedHere(p,store)?'Already listed':elsewhere(p,store),p.stock.text].filter(Boolean).join(' · '))}</small></span>${icon('chevron',16)}</button>`);
+        b.onclick=()=>{inp.value='';matches.replaceChildren();productDetails(p,store)};
+        matches.append(b);
+      }
+    });
+    inp.addEventListener('keydown',e=>{if(e.key==='Escape')matches.replaceChildren()});
+    add.addEventListener('click',()=>matches.replaceChildren());
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')matches.replaceChildren()});
+  }
 
   const pasteBar = el(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px">
     <span class="note" style="font-size:12px">${window.CloudKitchen?.active?.mode==='household' ? 'Shared with '+esc(CloudKitchen.active.home.name)+'<br><span id="shop-cloud-state" role="status">'+esc(CloudKitchen.active.status().message)+'</span>' : window.CloudKitchen?.active ? 'Private · Only you' : !SYNC.configured() ? 'On this device · Shared copies won’t update' : 'Import a one-time copy'}</span>
@@ -9224,9 +9438,7 @@ function viewSet(app) {
   </div>`);
   shellVersion().then(v => {
     const n = vc.querySelector('#vnow');
-    n.innerHTML = v
-      ? `Installed: <b class="code">${esc(v)}</b>${navigator.onLine ? '' : ' · offline, so a check will have to wait'}`
-      : `Running straight from the web — nothing cached yet.`;
+    n.textContent='Open now · '+PAGE_RELEASE+(v&&v!==PAGE_RELEASE?' · Installed '+v:'')+(navigator.onLine?'':' · Offline');
   });
   vc.querySelector('[data-a=chk]').onclick = () => checkForUpdate(vc.querySelector('#vst'));
   vc.querySelector('[data-a=hard]').onclick = () => {
@@ -9672,10 +9884,289 @@ function closeDial() {
 }
 function openDial(){addFoodChooser()}
 /* ---------------- add-food chooser (the one obvious way to add) ---------------- */
+/* One camera per shelf. Only Save writes. Existing packages can have a date
+   corrected without adding another unit or checking off a request. */
+function shelfSession(datesOnly=false){
+  const dlg=document.getElementById('dlg'),locations=S.household.locations;
+  if(!locations.length)return toast('Add a storage location first.');
+  if(S.view==='scan')stopCam();
+  let place=locations.find(l=>l.id===S.loc)?.id||locations.find(l=>l.kind==='fridge')?.id||locations[0].id;
+  let standbyTimer,stream=null,reader=null,native=null,mode='',serial=0,closed=false,asking=false;
+  let saving=false,current=null,editing=null,sessionId='',last='',emptyFrames=0;
+  const completed=new Set(),log=[],skipped=new Set();
+  dlg.innerHTML=`<section class="shelf-run">
+    <header><h1>${datesOnly?'Scan dates':'Scan a shelf'}</h1><button class="btn ghost" data-run="done">Done</button><button class="btn ghost" data-run="off" hidden>Stop camera</button></header>
+    <label class="shelf-place"><span>Location</span><select aria-label="Shelf location">${locOptions(place)}</select></label>
+    <div class="run-camera" hidden><video muted playsinline></video><span></span><button aria-label="Close camera" data-run="stop">${icon('x',18)}</button></div>
+    <div class="run-hint note" role="status"></div>
+    <div class="run-pick">
+      <button class="btn cold" data-run="barcode">${icon('barcode',20)} Scan barcode</button>
+      <input type="search" autocomplete="off" placeholder="${datesOnly?'Find a food on this shelf':'Find a product or type a name'}" aria-label="Find a shelf product">
+      <div class="run-results"></div>
+    </div>
+    <div class="run-editor" hidden></div>
+    <div class="run-log" aria-live="polite"></div>
+  </section>`;
+  const root=dlg.querySelector('.shelf-run'),q=s=>root.querySelector(s),run=a=>q('[data-run="'+a+'"]');
+  const loc=q('select'),camera=q('.run-camera'),video=q('video'),hint=q('.run-hint');
+  const pick=q('.run-pick'),search=q('input[type=search]'),results=q('.run-results'),editor=q('.run-editor');
+  const sample=!!document.querySelector('meta[name="stocked-sample"]');
+  const alive=()=>!closed&&dlg.open&&root.isConnected;
+  function standby(){
+    camera.hidden=true;
+    run('off').hidden=!stream;
+    clearTimeout(standbyTimer);
+    if(stream)standbyTimer=setTimeout(()=>{pause();if(!current)say('Camera off. Choose a package to continue.')},45000);
+  }
+  function pause(){
+    mode='';serial++;camera.hidden=true;
+    clearTimeout(standbyTimer);run('off').hidden=true;
+    try{stream?.getTracks().forEach(t=>t.stop())}catch{}
+    stream=null;video.srcObject=null;
+  }
+  function leave(){
+    if(closed)return;closed=true;pause();
+    document.removeEventListener('visibilitychange',hide);
+    window.removeEventListener('pagehide',pause);
+    if(log.length&&S.household&&!document.querySelector('#cloud-blocked'))render();
+  }
+  function hide(){
+    if(document.hidden&&(mode||stream||asking)){pause();hint.textContent='Camera paused. Tap Scan to resume.'}
+  }
+  function finish(){
+    if(saving)return;
+    if(current){reset();return}
+    dlg.close();
+  }
+  dlg.addEventListener('close',leave,{once:true});
+  document.addEventListener('visibilitychange',hide);
+  window.addEventListener('pagehide',pause);
+  function intercept(e){
+    if(!alive())return;
+    if(saving||current){e.preventDefault();e.stopImmediatePropagation();finish()}
+  }
+  function clickBack(e){if(e.target.closest('#dlgBack'))intercept(e)}
+  dlg.addEventListener('click',clickBack,true);dlg.addEventListener('cancel',intercept);
+  dlg.addEventListener('close',()=>{dlg.removeEventListener('click',clickBack,true);dlg.removeEventListener('cancel',intercept)},{once:true});
+  run('done').onclick=finish;run('off').onclick=run('stop').onclick=()=>{pause();hint.textContent='Camera off. You can still type.'};
+  const say=t=>{hint.textContent=t};
+  function showLog(){
+    const box=q('.run-log');box.replaceChildren();
+    if(!log.length)return;
+    const it=log[log.length-1];
+    box.append(el(`<p><b>${log.length} saved</b> · ${esc(it.name)} · ${esc(locationPath(it.loc))} · ${esc(dateText(it))}</p>`));
+  }
+  function showChoices(){
+    results.replaceChildren();
+    const term=search.value.trim(),index=productIndex(true);
+    function option(row,sub,action,pic){
+      const button=el(`<button class="run-choice" type="button">${thumbHtml({name:row.name,image:pic||row.image})}<span><b>${esc(row.name)}</b><small>${esc(sub)}</small></span>${icon('chevron',16)}</button>`);
+      button.onclick=()=>{if(!saving)action()};results.append(button);
+    }
+    if(datesOnly){
+      const here=S.items.filter(i=>!i.deleted&&locFamily(place).includes(i.loc)&&!completed.has(i.id)&&!skipped.has(i.id)&&(!term||foodScore(term,i)>0))
+        .sort((a,b)=>Number(!!a.dateConfirmed)-Number(!!b.dateConfirmed)||a.expires-b.expires);
+      for(const i of here)option(i,locationPath(i.loc)+' · '+batchAmount(i)+' · '+dateText(i),()=>{review(i,i);if(stream)scan('date')});
+      if(!here.length)results.append(el('<p class="note">'+(term?'No match in this location.':skipped.size?'No more dates here. Skipped items are unchanged.':'No more items here. Choose another location or tap Done.')+'</p>'));
+      if(skipped.size){const b=el('<button class="btn ghost">Show skipped items</button>');b.onclick=()=>{skipped.clear();showChoices()};results.append(b)}
+      return;
+    }
+    const products=[...index.products.values()].map(p=>({p,score:term?foodScore(term,p):p.live.some(i=>i.loc===place)?100:p.score||(p.checkedStores?.size ? .3 : 0)}))
+      .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6);
+    if(term&&!products.some(x=>productName(x.p.name)===productName(term))){
+      const b=el('<button class="btn ghost" data-run="typed"></button>');
+      b.textContent=/^\d{8,14}$/.test(term)?'Look up barcode':'Use “'+term+'”';
+      b.onclick=()=>/^\d{8,14}$/.test(term)?identify(term):review({name:term});results.append(b);
+    }
+    for(const {p} of products)option(p,[p.brand,p.stock.text].filter(Boolean).join(' · '),()=>review(p),catalogPicture(p,shopDestination()).photo);
+  }
+  function reset(resume=false){
+    mode='';serial++;current=null;editing=null;sessionId='';
+    editor.hidden=true;editor.replaceChildren();pick.hidden=false;loc.disabled=false;loc.value=place;
+    run('done').hidden=false;search.value='';showChoices();showLog();
+    say(datesOnly?'Choose a package. Estimated dates appear first.':'Keep this location for the next item. Each save adds only to inventory.');
+    dlg.scrollTop=0;
+    if(resume&&stream&&!datesOnly)scan('barcode');
+    else if(resume&&stream&&results.querySelector('.run-choice')){
+      standby();
+      say('Tap the next package to scan its date. You can stop the camera at any time.');
+    }else pause();
+  }
+  async function identify(code){
+    mode='';const token=++serial;
+    last=code;emptyFrames=0;say('Looking up the barcode…');
+    const p=await lookupBarcode(code);
+    if(token!==serial||!alive()||current)return;
+    review(p?{...p,barcode:code}:{name:'',barcode:code});
+    if(!p)say('Unknown barcode. Name it once to remember it here.');
+  }
+  function review(row,it=null){
+    serial++;mode='';standby();current=row;editing=it;sessionId='shelf-'+uid();
+    pick.hidden=true;editor.hidden=false;loc.disabled=!!it;run('done').hidden=true;
+    if(it)loc.value=it.loc;
+    const previous=it&&it.dateConfirmed?dayKey(new Date(it.expires)):'';
+    const typed=row.name||'';
+    const original=name=>productName(typed)===productName(name);
+    const packFor=name=>original(name)&&!isEgg({name})&&row.packSize>1?row.packSize:null;
+    const barcodeFor=name=>!typed||original(name)?productCode(row):'';
+    editor.innerHTML=`${it?`<h2>${esc(it.name)}</h2><p class="note">${esc(locationPath(it.loc))} · ${esc(batchAmount(it))} · ${esc(dateText(it))}</p>`:`<label>Product<input data-run="name" autocomplete="off" value="${esc(typed)}" placeholder="Product name"></label>
+      <div class="run-known"></div><label class="run-quantity"><span>Quantity</span><input data-run="qty" type="number" inputmode="numeric" min="1" step="1" max="9999" value="1"></label>`}
+      <button class="btn ghost" data-run="date">${icon('scan',19)} Scan expiration date</button>
+      <label class="run-date">Expires<input type="date" data-run="expires" value="${previous}"></label>
+      <p class="note" data-run="effect"></p>
+      <button class="btn cold" data-run="save"></button>
+      <button class="btn ghost" data-run="skip">${it?'Skip this package':'Skip item'}</button>`;
+    function change(){
+      const name=it?it.name:run('name').value.trim();
+      const matches=it?[]:S.items.filter(i=>!i.deleted&&((barcodeFor(name)&&i.barcode===barcodeFor(name))||sameFood(i,name)));
+      if(!it){
+        const size=packFor(name);
+        q('.run-quantity span').textContent=isEgg({name})?'Individual eggs':size?'Packs of '+size+' · '+size*Number(run('qty').value)+' total':'Quantity';
+        const known=q('.run-known');known.replaceChildren();
+        for(const item of matches){
+          const b=el('<button type="button" class="run-existing"></button>');
+          b.textContent=locationPath(item.loc)+' · '+batchAmount(item)+' · '+dateText(item)+' · Update this date';
+          b.onclick=()=>review(item,item);known.append(b);
+        }
+      }
+      run('save').textContent=it?'Save date & next':matches.length?'Add another package & next':'Save & next';
+      run('save').disabled=!name||!!(it&&!run('expires').value);
+      run('effect').textContent=it?'Updates just this package. Quantity stays the same.':(run('expires').value?'':'No date? Stocked will label its estimate. ')+(matches.length?'This adds extra stock. ':'')+'Shopping stays unchanged.';
+    }
+    if(!it)run('name').oninput=run('qty').oninput=change;
+    run('expires').oninput=()=>{if(mode||asking)pause();change();say('Check the date before saving.')};
+    run('date').onclick=()=>scan('date');
+    run('skip').onclick=()=>{if(it)skipped.add(it.id);reset(!!stream)};
+    run('save').onclick=async()=>{
+      if(saving||!alive())return;
+      const value=run('expires').value;
+      const when=value?new Date(value+'T00:00').getTime():null;
+      if((it&&!value)||!run('expires').reportValidity()||(value&&!Number.isFinite(when)))return;
+      if(!it&&(!run('qty').reportValidity()||!run('qty').value||!run('name').value.trim()))return;
+      if(it&&(it.deleted||S.items.find(x=>x.id===it.id)!==it))return say('This package changed. Go back and choose it again.');
+      const controls=[...root.querySelectorAll('button,select,input')],was=controls.map(b=>b.disabled);
+      controls.forEach(b=>b.disabled=true);saving=true;serial++;mode='';camera.hidden=true;
+      let saved;
+      try{
+        if(it){
+          saved={...it,expires:when,dateConfirmed:true,dateOverride:true};
+          await saveItem(saved);
+          completed.add(it.id);
+        }else{
+          const name=run('name').value.trim(),same=productName(typed)===productName(name);
+          const code=barcodeFor(name);
+          saved=await addItem({name,loc:place,cat:same&&row.cat||guessCat(name),qty:+run('qty').value,
+            brand:same&&row.brand||'',barcode:code||null,image:same&&row.image||null,packSize:packFor(name),
+            expires:when,importId:sessionId});
+        }
+        log.push(saved);scanFeedback(true);
+      }catch{
+        saved=null;
+        const added=!it&&S.items.find(i=>i.id===sessionId&&!i.deleted);
+        if(added){
+          // The item write succeeded. Retry just the missing catalog step
+          // using its original ID and never advertise a second stock edit.
+          controls.forEach((b,i)=>{if((editor.contains(b)&&b!==run('save'))||b===loc)was[i]=true});
+          run('save').textContent='Finish saving to Catalog';
+          run('effect').textContent='Already in inventory. Adjust the amount there after saving.';
+          say(added.name+' · '+batchAmount(added)+' saved to '+locationPath(added.loc)+'. Catalog still needs to save.');
+        }else say('Couldn’t save. Check your connection and try again.');
+      }finally{saving=false;controls.forEach((b,i)=>b.disabled=was[i])}
+      if(!alive()||!saved)return;
+      reset(!!stream);
+    };
+    change();dlg.scrollTop=0;
+    say(it?'Confirm the date on this package.':row.barcode?'Barcode read. Check the product and date.':'Add this to your shelf without recording a shopping trip.');
+    if(!typed&&!it)run('name').focus();
+  }
+  async function scan(kind){
+    if(asking||saving)return;
+    if(sample){
+      if(kind==='date'){
+        const date=dayKey(new Date(today()+7*DAY));
+        run('expires').value=date;run('expires').dispatchEvent(new Event('input'));say('Sample date · confirm or change it.');
+      }else say('Offline preview · choose a product or type a name. Live camera is in the installed app.');
+      return;
+    }
+    const turn=++serial;mode=kind;
+    const valid=()=>alive()&&turn===serial&&mode===kind;
+    clearTimeout(standbyTimer);run('off').hidden=true;
+    camera.hidden=false;camera.dataset.kind=kind;
+    say('Opening camera…');
+    try{
+      if(!stream){
+        asking=true;
+        const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+        if(!valid()){media.getTracks().forEach(t=>t.stop());return}
+        stream=media;
+      }
+      video.srcObject=stream;await video.play();
+      if(!valid())return;
+      if(kind==='barcode'&&!native&&!reader){
+        if(window.BarcodeDetector)try{native=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']})}catch{}
+        if(!native){await loadZXing();reader=new ZXing.BrowserMultiFormatReader()}
+      }
+      if(kind==='date'){
+        say('Loading the on-device date reader…');
+        await getTessWorker();
+      }
+    }catch{
+      if(valid()){pause();say(kind==='date'?'Date reader unavailable. Type the date below.':'No camera available. Search or type the barcode instead.')}
+      return;
+    }finally{asking=false}
+    if(!valid())return;
+    say(kind==='date'?'Center the package date in the box.':'Center a barcode. Move the last package out of view.');
+    let tries=0;
+    while(valid()){
+      if(stream?.active===false){pause();say('Camera stopped. Tap Scan to restart.');return}
+      if(video.readyState<2){await sleep(150);continue}
+      try{
+        if(kind==='barcode'){
+          let code;
+          if(native)code=(await native.detect(video))[0]?.rawValue;
+          else try{code=reader.decode(video).getText()}catch{}
+          if(!valid())return;
+          if(!code){if(++emptyFrames>=5)last=''}
+          else if(code!==last&&/^[0-9]{6,18}$/.test(code)){await identify(code);return}
+          else emptyFrames=0;
+        }else{
+          const result=await ocrDate(dateFrame(video));
+          if(!valid())return;
+          if(result.date){
+            mode='';standby();
+            run('expires').value=dayKey(new Date(result.date));
+            run('save').disabled=!editing&&!run('name').value.trim();
+            run('effect').textContent='Check this date against the package before saving.';
+            say('Date found · '+run('expires').value);
+            return;
+          }
+          if(++tries===5)say('Move closer, hold steady or enter the date below.');
+        }
+      }catch{if(valid()){pause();say('Reader unavailable. Use the field below.')}return}
+      await sleep(kind==='barcode'?240:180);
+    }
+  }
+  loc.onchange=()=>{place=loc.value;showChoices();if(datesOnly&&stream&&!results.querySelector('.run-choice')){pause();say('Choose a location with food to scan.')}};
+  run('barcode').hidden=datesOnly;
+  run('barcode').onclick=()=>scan('barcode');
+  search.oninput=()=>{if(search.value){pause();say('Choose a match or use your own name.')}showChoices()};
+  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}};
+  if(!dlg.open)dlg.showModal();reset();
+}
+function dateFrame(video){
+  const w=video.videoWidth,h=video.videoHeight,scale=Math.max(video.clientWidth/w,video.clientHeight/h);
+  const cw=video.clientWidth*.86/scale,ch=video.clientHeight*.48/scale;
+  const frame=document.createElement('canvas');
+  frame.width=Math.min(1550,Math.round(cw*2));frame.height=Math.round(frame.width*ch/cw);
+  frame.getContext('2d').drawImage(video,(w-cw)/2,(h-ch)/2,cw,ch,0,0,frame.width,frame.height);
+  return frame;
+}
+
 function addFoodChooser() {
   const dlg = document.getElementById('dlg');
   dlg.innerHTML = `<div class="eyebrow">Inventory</div><h1 class="recipe-detail-heading">Add & scan</h1>
     <div class="capture-options">
+    <button class="capture-option" data-a="scan-shelf">${icon('scan',24)}<span><b>Scan a shelf</b><small>Pick a location once. Scan products and dates in a row.</small></span>${icon('chevron',16)}</button>
     <button class="capture-option" data-a="barcode">${icon('barcode',24)}<span><b>Scan a barcode</b><small>Scan barcodes, one after another.</small></span>${icon('chevron',16)}</button>
     <button class="capture-option" data-a="photo">${icon('image',24)}<span><b>Photograph groceries or a shelf</b><small>Photograph a shelf or your groceries. Review before adding.</small></span>${icon('chevron',16)}</button>
     <button class="capture-option" data-a="receipt">${icon('receipt',24)}<span><b>Scan a receipt</b><small>Read a receipt and review the items.</small></span>${icon('chevron',16)}</button>
@@ -9687,8 +10178,9 @@ function addFoodChooser() {
   const close = () => dlg.close();
   dlg.querySelector('[data-a=barcode]').onclick = () => { close(); S.cfg.scanMode = 'in'; S.view = 'scan'; render(); };
   dlg.querySelector('[data-a=used]').onclick = () => { close();chooseFood('used') };dlg.querySelector('[data-a=record-date]').onclick=()=>{close();chooseFood('date')};
+  dlg.querySelector('[data-a=scan-shelf]').onclick=()=>shelfSession();
   const manual=dlg.querySelector('[data-a=type]');
-  dlg.querySelector('[data-a=barcode]').before(manual);
+  dlg.querySelector('[data-a=barcode]').after(manual);
   for (const [action,id,run] of [['photo','#afp',photoFlow],['receipt','#afr',receiptFlow]]) {
     const button=dlg.querySelector('[data-a='+action+']');
     const issue=recognitionIssue();
@@ -9820,7 +10312,7 @@ function kitchenCheck(filter) {
   };
   const paint = () => {
     const box = dlg.querySelector('#check-list'); box.innerHTML = '';
-    const items = S.items.filter(i => !i.deleted && (!shortlist || shortlist.has(i.id)) && (loc === 'all' || locFamily(loc).includes(i.loc)) && (!q || fuzzyHit(q, i.name)));
+    const items = S.items.filter(i => !i.deleted && (!shortlist || shortlist.has(i.id)) && (loc === 'all' || locFamily(loc).includes(i.loc)) && (!q || foodScore(q,i)));
     if (!items.length) box.appendChild(el('<p class="note">No foods here to check. Try another place, or add your first groceries.</p>'));
     const age=i=>i.checkedAt||i.addedAt||i.added||0;items.sort((a,b)=>age(a)-age(b)||a.expires-b.expires);
     items.slice(0,limit).forEach(it => {
@@ -10180,13 +10672,13 @@ function searchEverything(q) {
   const rank = rows => rows.filter(r => r.s >= 0.45).sort((a, b) => b.s - a.s);
 
   const items = rank(S.items.filter(i => !i.deleted).map(i =>
-    ({ s: Math.max(hit(i.name), hit(i.brand) * 0.9), i })));
+    ({ s:foodScore(q,i), i })));
 
   const onList = rank(S.shopping.filter(s => !s.deleted && !s.done).map(s =>
-    ({ s: hit(s.name), row: s })));
+    ({ s:foodScore(q,s), row: s })));
 
   const here = new Set(items.map(x => canon(x.i.name)));
-  const past = rank(catalogList(CAT_PRODUCT).map(c => ({ s: hit(c.name), c })))
+  const past = pastMatches(q)
     .filter(x => !here.has(canon(x.c.name)));
 
   const meals = rank(catalogList(CAT_MEAL).map(c => ({ s: hit(c.name), c })));
@@ -10762,50 +11254,51 @@ function render() {
    again. So: check on every launch, and when a genuinely newer worker takes
    over, say so and offer the reload rather than yanking the page out from
    under a half-typed item. */
-/* Report the shell version actually on this device, read from the cache the
-   worker installed — not a constant in the page, which would happily claim
-   a version the phone never received. That claim is the whole problem. */
-async function shellVersion() {
-  try {
-    const ks = await caches.keys();
-    const hit = ks.find(k => /^stocked-v\d+$/.test(k)) || ks.find(k => /-v\d+$/.test(k));
-    return hit ? hit.replace(/^.*?-(v\d+)$/, '$1') : null;
-  } catch (e) { return null; }
-}
-
-/* Ask the server whether there's a newer build, and say plainly which of the
-   two answers came back. Updates already install on their own; this exists
-   because "am I actually on the latest?" was unanswerable from the phone. */
-async function checkForUpdate(out) {
-  out.innerHTML = `<span class="spin"></span> <span class="note">Checking&hellip;</span>`;
-  if (!('serviceWorker' in navigator)) {
-    out.innerHTML = `<div class="note">This browser doesn't do background updates — reload the page to get the latest.</div>`;
-    return 'unsupported';
-  }
-  let reg = null;
-  try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) {}
-  if (!reg) {
-    out.innerHTML = `<div class="note">Nothing cached yet, so there's nothing to update. Reloading&hellip;</div>`;
-    setTimeout(() => location.reload(), 800);
-    return 'none';
-  }
-  // Either signal means a newer worker turned up. Cap the wait so a dead
-  // network ends in an answer rather than a spinner that never resolves.
-  const appeared = new Promise(res => {
-    const hit = () => res(true);
-    reg.addEventListener('updatefound', hit, { once: true });
-    navigator.serviceWorker.addEventListener('controllerchange', hit, { once: true });
-    setTimeout(() => res(false), 8000);
+/* The running document and the active worker can be different versions. */
+const PAGE_RELEASE='v69';
+async function shellVersion(){
+  const active=navigator.serviceWorker?.controller;
+  if(!active)return null;
+  return new Promise(resolve=>{
+    const channel=new MessageChannel();
+    const finish=value=>{clearTimeout(timeout);channel.port1.close();resolve(value)};
+    const timeout=setTimeout(()=>finish(null),1800);
+    channel.port1.onmessage=e=>finish(/^v\d+$/.test(e.data)?e.data:null);
+    try{active.postMessage('stocked-release',[channel.port2])}catch{finish(null)}
   });
-  try { await reg.update(); } catch (e) {}
-  if (await appeared) {
-    out.innerHTML = `<div class="note" style="color:var(--chill)"><b>New version found.</b> Installing, then reloading&hellip;</div>`;
-    setTimeout(() => location.reload(), 1500);
-    return 'updated';
-  }
-  const v = await shellVersion();
-  out.innerHTML = `<div class="note" style="color:var(--chill)"><b>&#10003; Up to date.</b>${v ? ` You're on <b class="code">${esc(v)}</b>.` : ''}</div>`;
-  return 'current';
+}
+function offerRefresh(){
+  if(document.getElementById('upgrade-ready'))return;
+  const note=el('<aside id="upgrade-ready" role="status">A new version is ready<button type="button">REFRESH</button></aside>');
+  note.querySelector('button').onclick=()=>{
+    if(document.querySelector('dialog[open]')||document.getElementById('sadd')?.value.trim()||cartWrites.size||requestWrites.size){
+      toast('Finish your edit before refreshing.');return;
+    }
+    location.reload();
+  };
+  document.body.prepend(note);
+}
+async function checkForUpdate(out){
+  out.textContent='Checking…';
+  const show=(status,text)=>{out.textContent=text;return status};
+  if(!('serviceWorker' in navigator))return show('unsupported','Online updates are unavailable here.');
+  if(!navigator.onLine)return show('offline','Offline. Reconnect and check again.');
+  try{
+    const reg=await navigator.serviceWorker.getRegistration();
+    if(!reg)return show('none','No installed copy yet. Open Stocked online and check again.');
+    const before=navigator.serviceWorker.controller;
+    let timeout;
+    try{
+      await Promise.race([reg.update(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error()),9000)})]);
+    }finally{clearTimeout(timeout)}
+    const version=await shellVersion();
+    if((before&&before!==navigator.serviceWorker.controller)||Number(version?.slice(1))>Number(PAGE_RELEASE.slice(1))||document.getElementById('upgrade-ready')){
+      offerRefresh();return show('updated','Update ready. Tap REFRESH to open it.');
+    }
+    if(reg.installing||reg.waiting)return show('installing','Installing. Tap REFRESH when it appears.');
+    if(version!==PAGE_RELEASE)return show('unknown','Couldn’t confirm the installed version. Reopen Stocked online.');
+    return show('current','Up to date. You’re using '+PAGE_RELEASE+'.');
+  }catch{return show('failed','Couldn’t check for updates. Check your connection and try again.')}
 }
 
 /* The escape hatch: throw away the stored copy of the app and take it from
@@ -10815,7 +11308,7 @@ async function checkForUpdate(out) {
 async function hardRefresh() {
   try {
     const ks = await caches.keys();
-    await Promise.all(ks.filter(k => k !== 'shelflife-img').map(k => caches.delete(k)));
+    await Promise.all(ks.filter(k => /^stocked-v\d+$/.test(k)).map(k => caches.delete(k)));
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) await reg.unregister();
   } catch (e) {}
@@ -10823,19 +11316,25 @@ async function hardRefresh() {
 }
 
 function registerSW() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    reg.update().catch(() => {});
-    setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
-  }).catch(() => {});
-
-  let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // No previous controller means this is the first install, not an update —
-    // there's nothing newer to offer, the page already IS the new version.
-    if (!swHadController || reloading) return;
-    toast('A new version is ready', () => { reloading = true; location.reload(); }, 'REFRESH', true);
+  if(!('serviceWorker' in navigator))return;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(swHadController)offerRefresh();
   });
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    let checked=0;
+    const refresh=async(force=false)=>{
+      if(document.hidden||!navigator.onLine||(!force&&Date.now()-checked<60000))return;
+      checked=Date.now();
+      try{await reg.update()}catch{}
+      const version=await shellVersion();
+      if(Number(version?.slice(1))>Number(PAGE_RELEASE.slice(1)))offerRefresh();
+    };
+    refresh(true);
+    window.addEventListener('online',()=>refresh(true));
+    window.addEventListener('pageshow',()=>refresh());
+    document.addEventListener('visibilitychange',()=>refresh());
+    setInterval(()=>refresh(),60*60*1000);
+  }).catch(()=>{});
 }
 // Captured before any of the above can change it.
 const swHadController = 'serviceWorker' in navigator && !!navigator.serviceWorker.controller;

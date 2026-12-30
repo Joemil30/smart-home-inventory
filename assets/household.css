@@ -459,3 +459,34 @@ header #title .shop-destination{font:inherit;width:auto;max-width:100%;text-over
 .photo-matches label input{width:22px;height:22px;flex:none}
 .photo-matches small{display:block;color:var(--vapor)}
 .catalog-detail-photo{display:block;margin:0 auto;width:100%;height:clamp(90px,23dvh,200px);object-fit:contain;background:white;border-radius:10px}
+
+/* Shelf sessions use the existing sheet and the same food thumbnails. */
+.shelf-actions{display:flex;gap:8px;margin:8px 0 14px}
+.shelf-actions button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:44px;background:var(--fog);color:var(--cold);font-weight:600;border-radius:12px}
+#dlg .shelf-run [hidden]{display:none}
+#dlg .shelf-run{display:grid;gap:10px;min-width:0}
+#dlg .shelf-run header{position:static;display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;background:none;border:0;height:auto}
+#dlg .shelf-run header h1{font-size:1.55rem;line-height:1.2;margin:0}
+#dlg .shelf-run header .btn{min-height:44px;width:auto;padding:0 14px}
+#dlg .shelf-run label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;color:var(--frost);margin:0}
+#dlg .shelf-run .shelf-place select{flex:1;min-width:0;margin:0}
+#dlg .shelf-run input,#dlg .shelf-run select{font-size:16px;min-height:44px;min-width:0;max-width:100%;margin:0}
+#dlg .shelf-run .run-quantity input{width:86px}
+#dlg .shelf-run .run-date input{width:64%;appearance:auto}
+.run-editor,.run-pick{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#dlg .shelf-run .btn{min-height:46px;margin:0}
+#dlg .shelf-run .note,.run-log p{margin:0;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
+.run-log p{background:var(--fog);padding:12px;border-radius:12px}
+.run-choice,.run-existing{display:flex;align-items:center;text-align:left;gap:10px;min-height:52px;padding:9px 2px;color:var(--frost);background:none;width:100%;border-bottom:1px solid var(--rime);font-size:15px}
+.run-choice>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.run-choice small{display:block;color:var(--vapor);margin-top:3px}
+.run-choice .thumb{width:40px;height:44px;flex:none;overflow:hidden;display:grid;place-items:center}
+.run-choice svg{flex:none}
+.run-existing{color:var(--cold);padding:10px;background:var(--fog);border-radius:10px;margin:4px 0}
+.run-known:empty,.quick-matches:empty,.run-log:empty{display:none}
+.run-camera{position:relative;height:clamp(112px,24dvh,215px);overflow:hidden;border-radius:15px;background:#171815}
+.run-camera video{width:100%;height:100%;display:block;object-fit:cover}
+.run-camera span{position:absolute;inset:26% 7%;border:2px solid #fff;border-radius:9px;box-shadow:0 0 0 1200px #0005;pointer-events:none}
+.run-camera button{position:absolute;right:0;top:0;color:white;background:#15151599;width:44px;height:44px;border-radius:50%}
+#upgrade-ready{position:sticky;top:env(safe-area-inset-top,0);display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 14px;background:var(--cold);color:white;font-size:15px;z-index:500}
+#upgrade-ready button{min-height:44px;padding:0 12px;border-radius:10px;background:white;color:#24583b;font-weight:700}

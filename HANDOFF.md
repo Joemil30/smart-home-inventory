@@ -1,6 +1,16 @@
 # Stocked handoff
 
-## Current checkpoint · v68 published · 2026-12-29
+## Current checkpoint · v69 local review · 2026-12-30
+
+The public site still serves v68. This is a local candidate with a new shell version. Do not publish it or change a household using historical permission. Follow [release history](docs/RELEASE_HISTORY.md) for an authorized rollout. Existing installations can check Profile → Settings → App version. Finish open edits and reopen from the same Home Screen icon after an update. A version change does not select a shared kitchen.
+
+Start at Inventory → Scan a shelf for new stock or Scan dates for existing packages. Confirm each proposal. See [the interaction decision](docs/ADR-003-SHOP-AND-STOCK.md) and [tests](test/README.md). Barcode frames and date recognition stay local. An unfamiliar barcode can be looked up through Open Food Facts. Load the reader online first. The standalone practice file uses synthetic groceries and sample scans. Keep all real household data out of the preview and public sources.
+
+Independent mobile review found stale list feedback, unsafe pack units, ambiguous date choices and a retry that allowed the amount to change after the first write. Retests covered the list after a suggested add, distinct store codes and sizes, date-only changes across two matching packages, renamed products, one counted carton and individual eggs, retry and reopen. No changes to origin, database schema, household membership or hosted data. Real iPhone focus, lighting, recognition accuracy and a live family trial are still unverified.
+
+Local evidence includes all 30 runner suites, five additional account and database suites, all 63 simulated shared-kitchen checks, mixed-version checkout, 11 release rehearsal checks and a v68 → v69 offline upgrade in Chromium and WebKit preserving seven sections. Run `node test/stocked-review.cjs` and [the shelf and release suites](test/README.md) again before any follow-up. The final accessibility fix uses the visible Catalog title for the request action. The independent reviewer verified the two sizes, accessible actions and the request on reopen in WebKit. The original request or confirmation may still show the full recorded name. Search is local, with specific date and location patterns.
+
+## Previous checkpoint · v68 published · 2026-12-29
 
 The two Catalog entry points now include entries from checked imports. See [ADR-003](docs/ADR-003-SHOP-AND-STOCK.md). Shop supports individual list photos and a reviewed, additive import under List tools. The product, quantity, current stock and purchase record remain independent of list photography. Private files and household details stay outside the repository. No server or storage migration. Preserve the v67 snapshot and use a new cache version for any rollback.
 

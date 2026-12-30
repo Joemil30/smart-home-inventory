@@ -82,6 +82,11 @@ const server = http.createServer((q, r) => {
   ok('update: an up-to-date app says it is up to date', /Up to date/i.test(res.text), res.text.trim());
   ok('update: and does not pointlessly reload the page', res.stillHere === true);
 
+  await ctx.setOffline(true);
+  const offline=await page.evaluate(()=>checkForUpdate(document.querySelector('#vst')));
+  ok('Offline check never claims to be up to date',offline==='offline');
+  await ctx.setOffline(false);
+
   // ---- the reinstall keeps the user's data ----
   const before = await page.evaluate(async () => ({
     caches: await caches.keys(),

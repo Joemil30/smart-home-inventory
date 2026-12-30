@@ -31,12 +31,13 @@ const url=file?pathToFileURL(path.resolve(file)).href:'http://127.0.0.1:42710/';
    const $=s=>p.locator(s).first(),tap=s=>$(s).click(),tab=n=>p.locator('#nav button').nth(n).click();
    const act=a=>tap('#dlg [data-a='+a+']'),mode=m=>tap('[data-mode='+m+']');
    const ev=(f,v)=>p.evaluate(f,v),close=()=>p.waitForFunction(()=>!document.querySelector('#dlg').open);
-   const reload=async()=>{await p.reload();await p.waitForSelector('#nav button');if(!file)await tab(3);await p.waitForSelector('#sadd')};
+   const reload=async()=>{await p.reload();await p.waitForSelector('#nav button');await tab(3);await p.waitForSelector('#sadd')};
    const card=n=>p.locator('.shop-product').filter({has:p.getByText(n,{exact:true})});
    const check=async n=>{await tap('[aria-label="Add to cart · '+n+'"]');await p.waitForFunction(n=>S.shopping.some(s=>s.inCart&&s.name===n),n)};
    const add=async n=>{await mode('catalog');await card(n).first().locator('.request-product').click();await p.waitForFunction(n=>!!listedFor(n,'club'),n);await mode('list')};
    const confirm=ok=>tap('#cdlg [data-a='+(ok?'y':'n')+']');
    const review=()=>tap('.cart-review'),go=async()=>{await act('go');await close()};
+   if(file){await p.waitForSelector('.shelf-actions');await tab(3)}
    await p.waitForSelector('#sadd');
    await test({p,$,tap,tab,act,mode,ev,reload,close,card,check,add,confirm,review,go});
    assert.deepEqual(errors,[]);console.log('PASS '+label);
@@ -44,6 +45,16 @@ const url=file?pathToFileURL(path.resolve(file)).href:'http://127.0.0.1:42710/';
   finally{await p.context().close()}
  }
  try{
+ if(file)await run('offline practice barcode and date reach the selected pantry once',async({p,tap,tab,ev,reload})=>{
+   await tab(1);await tap('[data-a=scan-shelf]');
+   await p.selectOption('.shelf-place select','dry');
+   await p.getByRole('button',{name:'Try sample barcode'}).tap();
+   await p.getByRole('button',{name:'Try sample date'}).tap();
+   const date=await p.inputValue('[data-run=expires]');assert.ok(date);
+   await tap('[data-run=save]');await p.waitForSelector('.run-log p');await tap('[data-run=done]');
+   await reload();
+   assert.deepEqual(await ev(()=>S.items.filter(i=>i.name==='Black beans').map(i=>[i.loc,dayKey(new Date(i.expires)),!!i.trip])),[['dry',date,false]]);
+ });
  await run('past lists in Catalog and safe batch list photos',async({p,tap,mode,act,ev,reload,close})=>{
    const jpg=await ev(()=>{const c=document.createElement('canvas');c.width=c.height=150;return c.toDataURL('image/jpeg')});
    const open=async()=>{

@@ -35,6 +35,7 @@ if(!env.CHROME_PATH&&process.platform==='win32'){
 }
 run('review3-test.js');
 run('everyday-test.js');
+run('shelf-test.js');
 run('checkout-test.js');
 run('checkout-test.js',preview);
 assert.equal(hash(),before,'Preview changed during tests. Run again with a stable build.');

@@ -54,6 +54,12 @@ Use the cart timestamp to keep the v66 import ID stable until a purchase closes.
 
 When two household shoppers submit different split quantities, an extra package waits for the first package to sync. If the first one belongs to another purchase after resolution, review the extra package explicitly. The existing conflict and recovery records hold both choices. There is no database or server protocol change. This protection covers competing writes for one request. Independent receipts and entries for different requests may still describe the same groceries.
 
+## Setting up a shelf and finding food · 2026-12-30
+
+Choose a physical location once for a run. Save one batch at a time. A new shelf entry adds stock without a purchase or a change to the list. If food is already there, offer a date correction for that exact batch and make an additional package an explicit choice. Eggs use individual counts. A known multipack shows the pack size and total. A renamed product must shed the old barcode and pack size. A camera result is a proposal. Keep typable fields and a visible way to stop capturing. Dates can be skipped during setup and estimates must stay labeled.
+
+Clean Catalog names for display and keep the source accessible. Group unambiguous spelling and quantity variants of checked names. Preserve distinctions like percentages and competing package sizes. Keep codes searchable. Keep errand lines in the original list. Avoid destructive cleanup, invented trips and photo-based product identification. Search ranks local evidence, including product names, location, store, aliases and expiry windows. A fuzzy match can offer a choice but cannot justify an inventory change.
+
 ## Verification
 
 Run the Everyday, upgrade, receipt, history, shopping, inventory and four-member tests described in [the test guide](../test/README.md). The key observation for an uncoached shopper is whether they can locate yogurt downstairs, deliberately order more once, and put a second tub away elsewhere without retyping the product. Verify real device behavior separately before release.

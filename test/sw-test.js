@@ -46,7 +46,7 @@ const server = http.createServer((q, r) => {
   const first = await page.evaluate(async () => (await caches.keys()));
   ok('sw: installs the bumped cache', first.includes(CUR), first.join(', '));
 
-  const noPromptOnFirstInstall = await page.evaluate(() => !document.querySelector('.toast'));
+  const noPromptOnFirstInstall = await page.evaluate(() => !document.querySelector('#upgrade-ready'));
   ok('sw: a first install does not nag about an update', noPromptOnFirstInstall === true);
 
   // Reload so the page is genuinely controlled by the worker, like an installed PWA.
@@ -71,16 +71,18 @@ const server = http.createServer((q, r) => {
   // install(addAll over the whole shell) -> skipWaiting -> activate -> claim
   // -> controllerchange is a real round trip; wait for the toast rather than
   // guessing a fixed delay.
-  await page.waitForSelector('.toast', { timeout: 15000 }).catch(() => {});
+  await page.waitForSelector('#upgrade-ready', { timeout: 15000 }).catch(() => {});
 
   const prompt = await page.evaluate(() => {
-    const t = document.querySelector('.toast');
+    const t = document.querySelector('#upgrade-ready');
     return t ? { text: t.textContent, btn: t.querySelector('button')?.textContent } : null;
   });
   ok('sw: a new build is noticed and offered, not silently ignored',
     !!prompt && /new version/i.test(prompt.text), JSON.stringify(prompt));
   ok('sw: the offer says REFRESH, not UNDO', prompt?.btn === 'REFRESH', String(prompt?.btn));
 
+  await page.evaluate(()=>toast('Shopping saved',()=>{}));
+  ok('sw: another action cannot hide REFRESH',await page.locator('#upgrade-ready button').isVisible());
   // activate()'s cleanup runs in waitUntil, so give it a beat to settle.
   let caches2 = [];
   for (let i = 0; i < 20; i++) {
@@ -92,7 +94,7 @@ const server = http.createServer((q, r) => {
     caches2.includes(NEXT) && !caches2.includes(CUR), caches2.join(', '));
 
   // ---- taking the offer actually lands the new code ----
-  await page.evaluate(() => document.querySelector('.toast button').click());
+  await page.evaluate(() => document.querySelector('#upgrade-ready button').click());
   await page.waitForTimeout(900);
   const landed = await page.evaluate(() => !!document.getElementById('NEWBUILD'));
   ok('sw: tapping refresh loads the genuinely new build', landed === true);
