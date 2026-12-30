@@ -15,6 +15,7 @@ Every production deployment must leave two records:
 
 | Version | Git tag / snapshot branch | Summary |
 |---|---|---|
+| [v69 publishing retry](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v69-r2) | `stocked-v69-r2` / `release/stocked-v69-r2` | Same app files as v69, published through an ARM Linux runner |
 | [v69](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v69) | `stocked-v69` / `release/stocked-v69` | Shelf barcode and date scanning, cleaner Catalog names, local search and clearer updates |
 | [v68](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v68) | `stocked-v68` / `release/stocked-v68` | List photos, photo conflict review and past lists in Catalog |
 | [v67](https://github.com/Joemil30/smart-home-inventory/tree/stocked-v67) | `stocked-v67` / `release/stocked-v67` | Everyday shopping, inventory, resumable checkout, pack counts and scan review |

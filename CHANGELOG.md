@@ -10,6 +10,8 @@ and why.
 - Catalog tidies names, keeps store codes searchable and groups repeated checked names without rewriting the original list. Search handles common misspellings, different word order, locations and questions about upcoming dates. Shop suggests products with stock and list status as you type.
 - Check the open version under Settings. Updates have a persistent refresh prompt and an offline check reports that it cannot verify the release. Keep the same address, kitchen, data stores and account. No migration or new AI provider.
 
+The v69-r2 publishing retry changes the GitHub runner after two queued deployments. The application files and v69 cache are identical to the original snapshot.
+
 ## v68 — Pictures and past lists
 
 - Find checked imports in Catalog, including from Profile. Search by name, browse by store and add an item back without logging a purchase. Checked off remains available.
