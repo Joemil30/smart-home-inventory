@@ -1,8 +1,8 @@
 # Stocked handoff
 
-## Current checkpoint · v69 local review · 2026-12-30
+## Current checkpoint · v69 release · 2026-12-30
 
-The public site still serves v68. This is a local candidate with a new shell version. Do not publish it or change a household using historical permission. Follow [release history](docs/RELEASE_HISTORY.md) for an authorized rollout. Existing installations can check Profile → Settings → App version. Finish open edits and reopen from the same Home Screen icon after an update. A version change does not select a shared kitchen.
+The v69 release supersedes v68 on the same app address. See [release history](docs/RELEASE_HISTORY.md) for the version snapshot and rollback procedure. Use a new shell version for any rollback and keep household storage intact. Existing installations can check Profile → Settings → App version. Finish open edits and reopen from the same Home Screen icon after an update. A version change does not select a shared kitchen.
 
 Start at Inventory → Scan a shelf for new stock or Scan dates for existing packages. Confirm each proposal. See [the interaction decision](docs/ADR-003-SHOP-AND-STOCK.md) and [tests](test/README.md). Barcode frames and date recognition stay local. An unfamiliar barcode can be looked up through Open Food Facts. Load the reader online first. The standalone practice file uses synthetic groceries and sample scans. Keep all real household data out of the preview and public sources.
 

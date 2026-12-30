@@ -4,7 +4,7 @@ This is the human-readable record of changes to Stocked. Release branches preser
 exact files for every deployed version, while this log explains what changed
 and why.
 
-## v69 — Shelf scans, dates and search · Unreleased
+## v69 — Shelf scans, dates and search · 2026-12-30
 
 - Choose a fridge, freezer or pantry once under Inventory → Scan a shelf. Scan a barcode or type a name, review the quantity and optionally scan the expiration date. Save & next continues in that location. Scan dates adjusts individual packages already there.
 - Catalog tidies names, keeps store codes searchable and groups repeated checked names without rewriting the original list. Search handles common misspellings, different word order, locations and questions about upcoming dates. Shop suggests products with stock and list status as you type.
